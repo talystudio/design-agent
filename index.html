@@ -955,6 +955,7 @@ function tintProduct(prod, pal){
 
 /* المنتج: ظل تلامس حقيقي + ظل بيئي + انعكاس خفيف، مش صورة مقصوصة على لون */
 function compositeProduct(ctx, prod, W, H, box, pal, opts){
+  if (PLATE_MODE) return;
   opts = opts || {};
   var tinted = tintProduct(prod, pal);
   var bx = box.x, by = box.y, bw = box.w, bh = box.h;
