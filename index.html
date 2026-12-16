@@ -1316,6 +1316,7 @@ function drawOne(ctx, W, H, spec, k){
       var leftSafe = W * SAFE_FRAC;
       var baseY2 = footerTop - W*0.045;
       drawFloorPlane(ctx, W, H, pal, baseY2);
+      textBand(ctx, W, H, pal, 0, footerTop + H*0.02);
       var maxWp = (colLeft - W*0.02) - leftSafe, maxHp = baseY2 - (pad + W*0.06);
       var sc3 = Math.min(maxWp / prod.width, maxHp / prod.height);
       var dw3 = prod.width * sc3, dh3 = prod.height * sc3;
@@ -1323,7 +1324,6 @@ function drawOne(ctx, W, H, spec, k){
       compositeProduct(ctx, prod, W, H, box3, pal);
       productBox = box3;
 
-      textBand(ctx, W, H, pal, 0, footerTop + H*0.02);
       var bp5 = copy.badge ? pill(ctx, copy.badge, W - pad, pad + W*0.10, { size: Math.round(W*0.028*k), fill: pal.accent, ink: pal.onAccent }) : { h:0 };
       var headTop5 = pad + W*0.10 + bp5.h + (bp5.h ? W*0.026 : 0);
       var hb5 = headlineBlock(ctx, W, pal, copy, headTop5, textW, footerTop - headTop5 - W*0.06, 3,
@@ -1338,12 +1338,12 @@ function drawOne(ctx, W, H, spec, k){
       var dw6 = prod.width * sc6, dh6 = prod.height * sc6;
       var baseY6 = top6 + dh6;
       drawFloorPlane(ctx, W, H, pal, baseY6);
+      textBand(ctx, W, H, pal, baseY6 + W*0.030, footerTop + H*0.02);
       var box6 = placeBox({ x:(W - dw6)/2, y: top6, w: dw6, h: dh6 });
       compositeProduct(ctx, prod, W, H, box6, pal);
       productBox = box6;
 
       var textTop = baseY6 + W*0.080;
-      textBand(ctx, W, H, pal, baseY6 + W*0.030, footerTop + H*0.02);
       var bp6 = copy.badge ? pill(ctx, copy.badge, W/2, textTop, { size: Math.round(W*0.028*k), align:'center', fill: pal.accent, ink: pal.onAccent }) : { h:0 };
       var headTop6 = textTop + bp6.h + (bp6.h ? W*0.022 : 0);
       var hb6 = headlineBlock(ctx, W, pal, copy, headTop6, W - pad*2, footerTop - headTop6 - W*0.02, 2,
