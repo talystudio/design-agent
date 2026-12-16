@@ -98,6 +98,34 @@ body.raw header,body.raw main .card:first-child,body.raw details,body.raw footer
 body.raw main{padding:0;max-width:none}
 body.raw .card{border:0;background:transparent;padding:0;margin:0;border-radius:0}
 body.raw canvas#preview{width:1080px;border-radius:0;border:0}
+
+/* ===== المحرر ===== */
+.ed-overlay{position:fixed;inset:0;z-index:60;background:#0a0b0f;display:flex;flex-direction:column}
+.ed-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #22252e}
+.ed-bar-t{flex:1;font-weight:700;font-size:15px}
+.ed-ic{width:38px;height:38px;border-radius:12px;border:1px solid #2a2e39;background:#161922;color:#eceef4;font-size:17px;line-height:1}
+.ed-stage{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;min-height:0;background:#07080b}
+.ed-canvas{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:8px;touch-action:none;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.ed-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-top:1px solid #1d2129}
+.ed-chip{white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid #2a2e39;background:#141821;color:#cfd4e0;font-size:13px}
+.ed-chip.on{border-color:#e6c862;color:#fff;background:#241f10}
+.ed-tools{display:flex;gap:8px;padding:0 12px 8px}
+.ed-tool{flex:1;padding:10px 6px;border-radius:12px;border:1px solid #2a2e39;background:#161922;color:#eceef4;font-size:13px}
+.ed-panel{padding:10px 12px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #1d2129;max-height:44vh;overflow-y:auto}
+.ed-title{font-weight:700;margin-bottom:6px;font-size:14px;color:#e6c862}
+.ed-hint{color:#98a0b3;font-size:13px;padding:6px 0}
+.ed-row{display:flex;align-items:center;gap:10px;margin:6px 0}
+.ed-lab{width:64px;font-size:12px;color:#98a0b3;flex:none}
+.ed-range{flex:1;accent-color:#e6c862}
+.ed-text{width:100%;background:#11141b;border:1px solid #2a2e39;color:#eceef4;border-radius:10px;padding:8px;font-size:14px;font-family:inherit;margin-bottom:6px}
+.ed-sw{display:flex;gap:6px;flex-wrap:wrap}
+.ed-dot{width:26px;height:26px;border-radius:50%;border:2px solid #2a2e39}
+.ed-dot.on{border-color:#fff}
+.ed-btn{width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px solid #2a2e39;background:#161922;color:#eceef4;font-size:13px}
+.ed-btn.on{border-color:#e6c862;color:#fff}
+.ed-btn.danger{color:#ff8a8a;border-color:#3a2226}
+.ed-note{margin-top:8px;font-size:12px;color:#ffb86b}
+.ed-adjust{padding-bottom:4px}
 </style>
 </head>
 <body>
@@ -1828,11 +1856,11 @@ function drawOne(ctx, W, H, spec, k){
 
       var box8 = placeBox({ x:x8, y:y8, w:dw8, h:dh8 });
       /* المنتج واقف ورا خط الأرض: الأرضية القريبة بتمسح حدّه السفلي، والظل تحته */
-      compositeProduct(ctx, prod, W, H, box8, pal, { planeY: baseY8, shadows: false, dissolve: true });
+      if (!spec.plate) compositeProduct(ctx, prod, W, H, box8, pal, { planeY: baseY8, shadows: false, dissolve: true });
       drawNearFloor(ctx, W, H, pal, groundY8);
       var vw8 = Math.max(W*0.10, Math.min(W, x8+dw8) - Math.max(0, x8));
       var cx8 = (Math.max(0, x8) + Math.min(W, x8+dw8)) / 2;
-      drawGroundShadow(ctx, W, H, groundY8, cx8, vw8);
+      if (!spec.plate) drawGroundShadow(ctx, W, H, groundY8, cx8, vw8);
       productBox = box8;
 
       var over8 = !!rd.overlap;
@@ -1853,7 +1881,7 @@ function drawOne(ctx, W, H, spec, k){
       var two = false, pick8 = null;
 
       // ٢) لو النص راكب على المنتج: لونين — غامق على المنتج، فاتح على الحقل
-      if (over8) {
+      if (over8 && !spec.plate) {
         two = drawTypeTwoToneWords(ctx, W, H, prod, box8, {
           copy: copy, startY: startY8, maxW: maxW8, maxH: H*0.34, maxLines: 2,
           maxSize: headMax8, minSize: Math.round(W*0.082), family: HEADF, xRight: hx8
@@ -1862,7 +1890,7 @@ function drawOne(ctx, W, H, spec, k){
 
       // ٣) لو مفيش تراكب (أو القناع فشل): لون واحد حسب اللي وراه + ستارة عند اللزوم
       var hb8 = m8;
-      if (!two) {
+      if (!two && !spec.plate) {
         var subH8 = copy.sub ? Math.round(W*0.030)*1.55*2 : 0;
         var zone8 = { x: m8.rect.x, y: m8.rect.y, w: m8.rect.w, h: m8.rect.h + subH8 };
         pick8 = pickInk(ctx, zone8, ['#FFFBF2', '#0B0A12']);
@@ -1875,8 +1903,18 @@ function drawOne(ctx, W, H, spec, k){
         palHead8.soft = _rgba(ink8, 0.94);
         hb8 = headlineBlock(ctx, W, palHead8, copy, startY8, maxW8, H*0.34, 2, headMax8, Math.round(W*0.082), HEADF, false, hx8);
       }
-      var subRes = drawSubMeasured(ctx, W, H, pal, copy, hb8.bottom, maxW8, groundY8 - hb8.bottom - W*0.04, pad, hx8);
-      drawFooter(ctx, W, H, pal, brand, pad, copy, { soft: true });
+      var subRes = spec.plate ? null : drawSubMeasured(ctx, W, H, pal, copy, hb8.bottom, maxW8, groundY8 - hb8.bottom - W*0.04, pad, hx8);
+      if (!spec.plate) drawFooter(ctx, W, H, pal, brand, pad, copy, { soft: true });
+      spec.out = {
+        box: { x: x8, y: y8, w: dw8, h: dh8 },
+        groundY: groundY8, planeY: planeY,
+        head: { rect: m8.rect, size: (hb8.size || m8.size), bottom: hb8.bottom, right: hx8, maxW: maxW8, ink: (palHead8.ink || inkLight), accent: (palHead8.accent || inkLight) },
+        sub: { y: hb8.bottom, size: Math.round(W*0.030), right: hx8, maxW: maxW8 },
+        pal: { top: pal.top, bot: pal.bot, ink: pal.ink, accent: pal.accent, onAccent: pal.onAccent },
+        cta: copy.cta || brand.cta || '',
+        copy: { headline: copy.headline || '', sub: copy.sub || '' },
+        pad: pad, W: W, H: H
+      };
 
       /* كل سطر في القراءة لازم يتحقق في التصميم، أو يتكتب إنه اتشال وليه */
       var bandTxt = ({ top:'فوق', middle:'في النص', bottom:'تحت' })[rd.typeBand] || 'فوق';
@@ -2335,6 +2373,16 @@ function build(briefText, opts){
     status(src + matteTxt + copyTxt + (notes.length ? '\n' + notes.join('\n') : ''), notes.length ? 'warn' : 'ok');
 
     $('#dlRow').classList.remove('hidden');
+    var eb = $('#editBtn');
+    if (!eb) {
+      eb = document.createElement('button');
+      eb.id = 'editBtn'; eb.className = 'solid'; eb.textContent = 'افتح المحرر';
+      eb.onclick = function () { if (window.ED && state.lastSpec) ED.open(state.lastSpec, state.size); };
+      $('#dlRow').insertBefore(eb, $('#dlRow').firstChild);
+    }
+    if (new URLSearchParams(location.search).get('editor') && window.ED && state.lastSpec) {
+      try { ED.open(state.lastSpec, state.size); } catch (err) { status('المحرر مش فاتح: ' + (err && err.message ? err.message : err), 'warn'); }
+    }
     setBusy(false);
     });
   }).catch(function(e){
@@ -2499,6 +2547,515 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else init();
 })();
 
+</script>
+<script>/* ================= المحرر: طبقات حقيقية على الكانفس ================= */
+(function (global) {
+  var ED = {};
+  var doc = null, sel = null, overlay = null, cvs = null, ctx = null, stage = null;
+  var panel = null, chipRow = null, toolRow = null, compareOn = false;
+  var drag = null, undoStack = [], busy = false;
+
+  function el(tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+  }
+  function uid(p) { return p + '-' + Math.random().toString(36).slice(2, 8); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function hex2rgba(h, a) { var p = h.replace('#', ''); if (p.length === 3) p = p[0]+p[0]+p[1]+p[1]+p[2]+p[2]; var n = parseInt(p, 16); return 'rgba(' + ((n>>16)&255) + ',' + ((n>>8)&255) + ',' + (n&255) + ',' + a + ')'; }
+
+  /* ---------- بناء المستند من التصميم المولّد ---------- */
+  function buildDoc(spec, sizeKey) {
+    var S = (global.E && global.E.SIZES) ? global.E.SIZES[sizeKey] : { w: 1080, h: 1350 };
+    var W = S.w, H = S.h;
+    var plateSpec = Object.assign({}, spec, { plate: true, size: S });
+    var plate = document.createElement('canvas');
+    plate.width = W; plate.height = H;
+    if (global.E && global.E.renderDesign) global.E.renderDesign(plate, plateSpec);
+    var out = plateSpec.out || spec.out || {};
+    var prod = spec.product;
+    var layers = [];
+    layers.push({ id: uid('im'), type: 'image', name: 'المنتج', img: prod,
+      x: (out.box ? out.box.x + out.box.w/2 : W*0.5), y: (out.box ? out.box.y + out.box.h/2 : H*0.55),
+      w: (out.box ? out.box.w : W*0.6), h: (out.box ? out.box.h : H*0.5),
+      rot: 0, opacity: 1, visible: true, shadow: true });
+    if (out.head) {
+      layers.push({ id: uid('tx'), type: 'text', name: 'العنوان',
+        text: (out.copy && out.copy.headline) || '', x: out.head.right, y: out.head.rect.y,
+        size: out.head.size, color: out.head.ink || '#ffffff', accent: out.head.accent || null,
+        align: 'right', maxW: out.head.maxW, lh: 1.0, weight: '700', rot: 0, opacity: 1, visible: true });
+    }
+    if (out.copy && out.copy.sub) {
+      layers.push({ id: uid('tx'), type: 'text', name: 'السطر التحتاني',
+        text: out.copy.sub, x: out.sub ? out.sub.right : W - (out.pad || 78), y: out.sub ? out.sub.y : H*0.5,
+        size: out.sub ? out.sub.size : Math.round(W*0.030), color: '#FFFBF2', accent: null,
+        align: 'right', maxW: out.sub ? out.sub.maxW : W*0.7, lh: 1.5, weight: '700', rot: 0, opacity: 1, visible: true });
+    }
+    if (out.cta) {
+      layers.push({ id: uid('tx'), type: 'text', name: 'الزرار', text: out.cta,
+        x: W - (out.pad || 78), y: H - (out.pad || 78) - Math.round(W*0.088)*0.72,
+        size: Math.round(W*0.030), color: '#0B0A12', accent: null, align: 'right',
+        maxW: W*0.6, lh: 1.2, weight: '700', rot: 0, opacity: 1, visible: true, pill: out.pal ? out.pal.accent : '#FDEE02' });
+    }
+    return { W: W, H: H, plate: plate, layers: layers, lights: [], adjust: null, sizeKey: sizeKey, out: out };
+  }
+
+  /* ---------- الرسم ---------- */
+  function layerBox(L) {
+    if (!L) return null;
+    if (L.type === 'image') return { cx: L.x, cy: L.y, w: L.w, h: L.h, rot: L.rot || 0 };
+    if (L.type === 'text') {
+      ctx.save();
+      ctx.font = (L.weight || '700') + ' ' + L.size + 'px ' + (L.dir === 'ltr' ? 'InterVar' : 'CairoH') + ', "CairoH", sans-serif';
+      ctx.direction = 'rtl';
+      var lines = wrapLines(L.text, L.maxW);
+      var mw = 0;
+      for (var i = 0; i < lines.length; i++) mw = Math.max(mw, ctx.measureText(lines[i]).width);
+      ctx.restore();
+      var lh = L.size * (L.lh || 1.0) * 0.95;
+      var h = Math.max(L.size, lines.length * lh + L.size * 0.3);
+      return { cx: L.x - mw/2, cy: L.y + h/2 - L.size*0.5, w: Math.max(mw, L.size), h: h, rot: L.rot || 0, lines: lines, mw: mw };
+    }
+    if (L.type === 'light') return { cx: L.x, cy: L.y, w: L.r*2, h: L.r*2, rot: 0 };
+    return null;
+  }
+  function wrapLines(t, maxW) {
+    var words = String(t || '').split(/\s+/), lines = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var test = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = words[i]; }
+      else cur = test;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function drawText(L) {
+    ctx.save();
+    ctx.globalAlpha = L.opacity == null ? 1 : L.opacity;
+    ctx.translate(L.x, L.y);
+    if (L.rot) ctx.rotate(L.rot);
+    ctx.font = (L.weight || '700') + ' ' + L.size + 'px CairoH, "CairoH", sans-serif';
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    var lines = wrapLines(L.text, L.maxW);
+    var y = L.size * 0.9;
+    if (L.pill) {
+      var wMax = 0;
+      for (var q = 0; q < lines.length; q++) wMax = Math.max(wMax, ctx.measureText(lines[q]).width);
+      var padX = L.size * 0.85, padY = L.size * 0.55, hh = lines.length * L.size * 1.1;
+      ctx.save();
+      ctx.fillStyle = L.pill;
+      roundRectPath(-wMax - padX, y - L.size*0.92 - padY*0.4, wMax + padX*2, hh + padY*0.8, (hh + padY*0.8)/2);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (var i = 0; i < lines.length; i++) {
+      var col = (lines.length > 1 && i === lines.length - 1 && L.accent) ? L.accent : L.color;
+      ctx.fillStyle = col;
+      ctx.fillText(lines[i], 0, y);
+      y += L.size * (L.lh || 1.0) * 0.95;
+    }
+    ctx.restore();
+  }
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function drawImageLayer(L) {
+    if (!L.img) return;
+    ctx.save();
+    ctx.globalAlpha = L.opacity == null ? 1 : L.opacity;
+    ctx.translate(L.x, L.y);
+    if (L.rot) ctx.rotate(L.rot);
+    if (L.shadow) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.45)';
+      ctx.shadowBlur = L.w * 0.06;
+      ctx.shadowOffsetY = L.h * 0.02;
+      ctx.drawImage(L.img, -L.w/2, -L.h/2, L.w, L.h);
+      ctx.restore();
+    }
+    ctx.drawImage(L.img, -L.w/2, -L.h/2, L.w, L.h);
+    ctx.restore();
+  }
+  function drawLights() {
+    var ls = doc.lights || [];
+    if (!ls.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < ls.length; i++) {
+      var L = ls[i];
+      if (L.visible === false) continue;
+      var g = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
+      g.addColorStop(0, hex2rgba(L.color, 0.55 * L.intensity));
+      g.addColorStop(0.45, hex2rgba(L.color, 0.22 * L.intensity));
+      g.addColorStop(1, hex2rgba(L.color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(L.x - L.r, L.y - L.r, L.r*2, L.r*2);
+    }
+    ctx.restore();
+  }
+  function drawAdjust() {
+    var A = doc.adjust;
+    if (!A || A.on === false) return;
+    if (A.mode === 'filter') {
+      var tmp = document.createElement('canvas');
+      tmp.width = doc.W; tmp.height = doc.H;
+      tmp.getContext('2d').drawImage(cvs, 0, 0);
+      ctx.clearRect(0, 0, doc.W, doc.H);
+      ctx.save();
+      ctx.filter = 'brightness(' + A.bright + ') contrast(' + A.contrast + ') saturate(' + A.sat + ')';
+      ctx.drawImage(tmp, 0, 0);
+      ctx.restore();
+    }
+    if (A.grain > 0) {
+      ctx.save();
+      ctx.globalAlpha = A.grain * 0.5;
+      var n = document.createElement('canvas');
+      n.width = 220; n.height = 220;
+      var nc = n.getContext('2d'), id = nc.createImageData(220, 220);
+      for (var i = 0; i < id.data.length; i += 4) { var v = 120 + Math.random()*135; id.data[i] = id.data[i+1] = id.data[i+2] = v; id.data[i+3] = 255; }
+      nc.putImageData(id, 0, 0);
+      var pat = ctx.createPattern(n, 'repeat');
+      ctx.fillStyle = pat;
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.fillRect(0, 0, doc.W, doc.H);
+      ctx.restore();
+    }
+  }
+  function render(chrome) {
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, doc.W, doc.H);
+    if (!compareOn && doc.plate) ctx.drawImage(doc.plate, 0, 0);
+    for (var i = 0; i < doc.layers.length; i++) {
+      var L = doc.layers[i];
+      if (L.visible === false) continue;
+      if (L.type === 'image') drawImageLayer(L);
+      else if (L.type === 'text') drawText(L);
+      else if (L.type === 'retouch') ctx.drawImage(L.canvas, 0, 0);
+    }
+    drawLights();
+    drawAdjust();
+    if (chrome) drawChrome();
+  }
+  function drawChrome() {
+    if (!sel) return;
+    var b = layerBox(sel);
+    if (!b) return;
+    ctx.save();
+    ctx.translate(b.cx, b.cy);
+    if (b.rot) ctx.rotate(b.rot);
+    ctx.strokeStyle = '#e6c862';
+    ctx.lineWidth = Math.max(2, doc.W * 0.003);
+    ctx.setLineDash([doc.W*0.012, doc.W*0.008]);
+    ctx.strokeRect(-b.w/2, -b.h/2, b.w, b.h);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#e6c862';
+    ctx.beginPath(); ctx.arc(b.w/2, b.h/2, Math.max(7, doc.W*0.012), 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- الاختيار واللمس ---------- */
+  function hit(px, py) {
+    for (var i = doc.layers.length - 1; i >= 0; i--) {
+      var L = doc.layers[i];
+      if (L.visible === false || L.type === 'retouch') continue;
+      var b = layerBox(L);
+      if (!b) continue;
+      var a = -(b.rot || 0), dx = px - b.cx, dy = py - b.cy;
+      var lx = dx*Math.cos(a) - dy*Math.sin(a), ly = dx*Math.sin(a) + dy*Math.cos(a);
+      var pad = doc.W * 0.015;
+      if (Math.abs(lx) <= b.w/2 + pad && Math.abs(ly) <= b.h/2 + pad) return L;
+    }
+    return null;
+  }
+  function hitLight(px, py) {
+    for (var i = (doc.lights||[]).length - 1; i >= 0; i--) {
+      var L = doc.lights[i];
+      var d = Math.hypot(px - L.x, py - L.y);
+      if (d < Math.max(40, doc.W*0.06)) return L;
+    }
+    return null;
+  }
+  function toDoc(ev) {
+    var r = cvs.getBoundingClientRect();
+    var t = (ev.touches && ev.touches[0]) || ev;
+    return { x: (t.clientX - r.left) * doc.W / r.width, y: (t.clientY - r.top) * doc.H / r.height };
+  }
+  function onDown(ev) {
+    if (busy) return;
+    var p = toDoc(ev);
+    var lt = hitLight(p.x, p.y);
+    var L = lt || hit(p.x, p.y);
+    if (L) { selectLayer(L); drag = { L: L, dx: p.x - L.x, dy: p.y - L.y, isLight: !!lt }; }
+    else { selectLayer(null); }
+    render(true);
+  }
+  function onMove(ev) {
+    if (!drag) return;
+    ev.preventDefault();
+    var p = toDoc(ev);
+    drag.L.x = p.x - drag.dx;
+    drag.L.y = p.y - drag.dy;
+    render(true);
+  }
+  function onUp() { if (drag) { pushUndo(); drag = null; refreshPanel(); } }
+
+  /* ---------- الواجهة ---------- */
+  function pushUndo() {
+    undoStack.push(JSON.stringify({ layers: doc.layers.map(function(L){ var c = Object.assign({}, L); delete c.img; delete c.canvas; return c; }), lights: doc.lights, adjust: doc.adjust }));
+    if (undoStack.length > 30) undoStack.shift();
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    var s = JSON.parse(undoStack.pop());
+    doc.layers = s.layers.map(function(L){
+      if (L.type === 'image') { var old = null; for (var i=0;i<doc.layers.length;i++) if (doc.layers[i].id === L.id) old = doc.layers[i]; if (old) L.img = old.img; }
+      return L;
+    });
+    doc.lights = s.lights; doc.adjust = s.adjust; sel = null;
+    render(true); refreshPanel(); refreshChips();
+  }
+  function selectLayer(L) {
+    sel = L;
+    if (L && L.type === 'light') { if (doc.lights.indexOf(L) === -1) doc.lights.push(L); }
+    refreshPanel(); refreshChips(); render(true);
+  }
+  function row(label, node) {
+    var r = el('div', 'ed-row');
+    r.appendChild(el('span', 'ed-lab', label));
+    r.appendChild(node);
+    return r;
+  }
+  function slider(min, max, step, val, oninput) {
+    var i = el('input', 'ed-range');
+    i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = val;
+    i.oninput = function () { oninput(parseFloat(i.value)); render(true); };
+    i.onchange = function () { pushUndo(); };
+    return i;
+  }
+  function swatches(colors, onpick, cur) {
+    var w = el('div', 'ed-sw');
+    colors.forEach(function (c) {
+      var b = el('button', 'ed-dot' + (cur && cur.toLowerCase() === c.toLowerCase() ? ' on' : ''));
+      b.style.background = c;
+      b.onclick = function () { onpick(c); pushUndo(); render(true); refreshPanel(); };
+      w.appendChild(b);
+    });
+    return w;
+  }
+  function refreshPanel() {
+    if (!panel) return;
+    panel.innerHTML = '';
+    if (!sel) {
+      panel.appendChild(el('div', 'ed-hint', 'دوس على أي حاجة في التصميم عشان تغيّرها'));
+      return;
+    }
+    panel.appendChild(el('div', 'ed-title', sel.name || (sel.type === 'light' ? 'ضوء' : 'طبقة')));
+    if (sel.type === 'text') {
+      var ta = el('textarea', 'ed-text');
+      ta.value = sel.text; ta.rows = 2;
+      ta.oninput = function () { sel.text = ta.value; render(true); };
+      ta.onchange = function () { pushUndo(); refreshChips(); };
+      panel.appendChild(ta);
+      panel.appendChild(row('المقاس', slider(Math.round(doc.W*0.02), Math.round(doc.W*0.22), 1, sel.size, function (v) { sel.size = v; })));
+      panel.appendChild(row('الشفافية', slider(0.1, 1, 0.01, sel.opacity == null ? 1 : sel.opacity, function (v) { sel.opacity = v; })));
+      panel.appendChild(row('الميل', slider(-0.5, 0.5, 0.01, sel.rot || 0, function (v) { sel.rot = v; })));
+      panel.appendChild(row('اللون', swatches(['#FFFBF2', '#0B0A12', '#FDEE02', '#E4572E', '#2E86AB', sel.color], function (c) { sel.color = c; }, sel.color)));
+    } else if (sel.type === 'image') {
+      panel.appendChild(row('الحجم', slider(0.3, 2.2, 0.01, sel.w / (doc.out.box ? doc.out.box.w : sel.w), function (v) {
+        var base = doc.out.box ? doc.out.box.w : sel.w;
+        var ratio = sel.h / sel.w;
+        sel.w = base * v; sel.h = sel.w * ratio;
+      })));
+      panel.appendChild(row('الشفافية', slider(0.1, 1, 0.01, sel.opacity == null ? 1 : sel.opacity, function (v) { sel.opacity = v; })));
+      panel.appendChild(row('الميل', slider(-0.5, 0.5, 0.01, sel.rot || 0, function (v) { sel.rot = v; })));
+      var sh = el('button', 'ed-btn' + (sel.shadow ? ' on' : ''), 'ظل تحت المنتج');
+      sh.onclick = function () { sel.shadow = !sel.shadow; pushUndo(); render(true); refreshPanel(); };
+      panel.appendChild(sh);
+      var cut = el('button', 'ed-btn', 'افصل خلفية الصورة (بيتحمّل عند الطلب)');
+      cut.onclick = function () { doCutout(sel); };
+      panel.appendChild(cut);
+    } else if (sel.type === 'light') {
+      panel.appendChild(row('القوة', slider(0.1, 2, 0.01, sel.intensity, function (v) { sel.intensity = v; })));
+      panel.appendChild(row('الحجم', slider(doc.W*0.1, doc.W*1.2, 5, sel.r, function (v) { sel.r = v; })));
+      panel.appendChild(row('اللون', swatches(['#FFD9A0', '#FFF6E2', '#9FD3FF', '#FF9E7A', '#FFFFFF'], function (c) { sel.color = c; }, sel.color)));
+    }
+    var del = el('button', 'ed-btn danger', 'امسح الطبقة');
+    del.onclick = function () {
+      var i = doc.layers.indexOf(sel);
+      if (i >= 0) doc.layers.splice(i, 1);
+      var j = doc.lights.indexOf(sel);
+      if (j >= 0) doc.lights.splice(j, 1);
+      sel = null; pushUndo(); render(true); refreshPanel(); refreshChips();
+    };
+    panel.appendChild(del);
+  }
+  function refreshChips() {
+    if (!chipRow) return;
+    chipRow.innerHTML = '';
+    doc.layers.forEach(function (L) {
+      var c = el('button', 'ed-chip' + (sel && sel.id === L.id ? ' on' : ''), L.name || L.type);
+      c.onclick = function () { selectLayer(L); };
+      chipRow.appendChild(c);
+    });
+  }
+
+  /* ---------- أدوات ---------- */
+  function addText() {
+    pushUndo();
+    var L = { id: uid('tx'), type: 'text', name: 'نص جديد', text: 'نص جديد', x: doc.W*0.85, y: doc.H*0.2,
+      size: Math.round(doc.W*0.07), color: '#FFFBF2', accent: null, align: 'right', maxW: doc.W*0.7,
+      lh: 1.0, weight: '700', rot: 0, opacity: 1, visible: true };
+    doc.layers.push(L); selectLayer(L); refreshChips();
+  }
+  function addLight() {
+    var L = { id: uid('lt'), type: 'light', name: 'ضوء', x: doc.W*0.28, y: doc.H*0.22,
+      r: doc.W*0.55, color: '#FFD9A0', intensity: 0.9, visible: true };
+    doc.lights.push(L); sel = L; render(true); refreshPanel();
+  }
+  function addAdjust() {
+    doc.adjust = doc.adjust || { on: true, mode: 'filter', bright: 1.04, contrast: 1.06, sat: 1.05, grain: 0.06 };
+    var A = doc.adjust, wrap = el('div', 'ed-adjust');
+    wrap.appendChild(el('div', 'ed-title', 'تعديل الضوء واللون'));
+    wrap.appendChild(row('السطوع', slider(0.7, 1.4, 0.01, A.bright, function (v) { A.bright = v; })));
+    wrap.appendChild(row('التباين', slider(0.7, 1.5, 0.01, A.contrast, function (v) { A.contrast = v; })));
+    wrap.appendChild(row('التشبّع', slider(0.4, 1.8, 0.01, A.sat, function (v) { A.sat = v; })));
+    wrap.appendChild(row('الحبيبة', slider(0, 0.4, 0.01, A.grain, function (v) { A.grain = v; })));
+    var off = el('button', 'ed-btn', A.on === false ? 'شغّل التعديل' : 'اقفل التعديل');
+    off.onclick = function () { A.on = A.on === false; pushUndo(); render(true); off.textContent = A.on === false ? 'شغّل التعديل' : 'اقفل التعديل'; };
+    wrap.appendChild(off);
+    var clr = el('button', 'ed-btn danger', 'شيل التعديل');
+    clr.onclick = function () { doc.adjust = null; render(true); refreshPanel(); };
+    wrap.appendChild(clr);
+    panel.innerHTML = ''; panel.appendChild(wrap);
+  }
+
+  /* ---------- فصل الخلفية: بيتحمّل عند الطلب ---------- */
+  var ML = null;
+  function doCutout(L) {
+    if (!L || !L.img) return;
+    busy = true;
+    var note = el('div', 'ed-note', 'بنجهّز الموديل… أول مرة بياخد وقت، وبعد كده بيتخزن.');
+    panel.appendChild(note);
+    var p = ML ? Promise.resolve(ML) : import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm').then(function (m) { ML = m; return m; });
+    p.then(function (mod) {
+      note.textContent = 'الموديل شغال على الصورة…';
+      return L.img.toBlob ? new Promise(function (r) { L.img.toBlob(r, 'image/png'); }) : null;
+    }).then(function (blob) {
+      if (!blob) throw new Error('no blob');
+      return ML.removeBackground(blob, { model: 'isnet_fp16' });
+    }).then(function (out) {
+      return new Promise(function (res) {
+        var im = new Image();
+        im.onload = function () { res(im); };
+        im.src = URL.createObjectURL(out);
+      });
+    }).then(function (im) {
+      pushUndo();
+      L.img = im; L.name = L.name + ' (مفصول)';
+      busy = false; render(true); refreshPanel();
+    }).catch(function (e) {
+      note.textContent = 'مش قادر أفصل الخلفية دلوقتي: ' + (e && e.message ? e.message : e);
+      busy = false;
+    });
+  }
+
+  /* ---------- تصدير ---------- */
+  function exportSize(sizeKey) {
+    var S = global.E.SIZES[sizeKey];
+    var c = document.createElement('canvas');
+    c.width = S.w; c.height = S.h;
+    var oldW = doc.W, oldH = doc.H, oldCvs = cvs, oldCtx = ctx;
+    /* نعيد الرسم بنفس المستند على مقاس تاني */
+    var scaleX = S.w / doc.W, scaleY = S.h / doc.H;
+    var g = c.getContext('2d');
+    g.save();
+    g.scale(scaleX, scaleY);
+    if (doc.plate) g.drawImage(doc.plate, 0, 0);
+    g.restore();
+    /* الطبقات: نرسمها بنفس النِسب */
+    cvs = c; ctx = g;
+    var saved = { W: doc.W, H: doc.H };
+    g.save(); g.scale(scaleX, scaleY);
+    for (var i = 0; i < doc.layers.length; i++) {
+      var L = doc.layers[i];
+      if (L.visible === false) continue;
+      if (L.type === 'image') drawImageLayer(L);
+      else if (L.type === 'text') drawText(L);
+    }
+    drawLights();
+    g.restore();
+    drawAdjust();
+    cvs = oldCvs; ctx = oldCtx;
+    c.toBlob(function (b) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = 'design-' + S.w + 'x' + S.h + '.png';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    }, 'image/png');
+  }
+
+  /* ---------- فتح المحرر ---------- */
+  ED.open = function (spec, sizeKey) {
+    if (overlay) return;
+    doc = buildDoc(spec, sizeKey || 'feed');
+    undoStack = []; sel = null; compareOn = false;
+
+    overlay = el('div', 'ed-overlay');
+    var bar = el('div', 'ed-bar');
+    var back = el('button', 'ed-ic', '×'); back.onclick = ED.close;
+    var und = el('button', 'ed-ic', '↶'); und.onclick = undo;
+    var cmp = el('button', 'ed-ic', '👁');
+    cmp.onmousedown = cmp.ontouchstart = function () { compareOn = true; render(true); };
+    cmp.onmouseup = cmp.ontouchend = function () { compareOn = false; render(true); };
+    var dl = el('button', 'ed-ic', '⤓'); dl.onclick = function () { exportSize(doc.sizeKey); };
+    bar.appendChild(back); bar.appendChild(el('div', 'ed-bar-t', 'المحرر'));
+    bar.appendChild(cmp); bar.appendChild(und); bar.appendChild(dl);
+
+    stage = el('div', 'ed-stage');
+    cvs = document.createElement('canvas');
+    cvs.width = doc.W; cvs.height = doc.H;
+    ctx = cvs.getContext('2d');
+    cvs.className = 'ed-canvas';
+    stage.appendChild(cvs);
+
+    chipRow = el('div', 'ed-chips');
+    toolRow = el('div', 'ed-tools');
+    var t1 = el('button', 'ed-tool', '+ نص'); t1.onclick = addText;
+    var t2 = el('button', 'ed-tool', '+ ضوء'); t2.onclick = addLight;
+    var t3 = el('button', 'ed-tool', '+ تعديل'); t3.onclick = addAdjust;
+    toolRow.appendChild(t1); toolRow.appendChild(t2); toolRow.appendChild(t3);
+    panel = el('div', 'ed-panel');
+
+    overlay.appendChild(bar); overlay.appendChild(stage); overlay.appendChild(chipRow);
+    overlay.appendChild(toolRow); overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+
+    cvs.addEventListener('pointerdown', onDown);
+    cvs.addEventListener('pointermove', onMove);
+    cvs.addEventListener('pointerup', onUp);
+    cvs.addEventListener('pointercancel', onUp);
+
+    render(true); refreshPanel(); refreshChips();
+  };
+  ED.close = function () {
+    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    overlay = null; cvs = null; ctx = null; doc = null; sel = null;
+    document.body.style.overflow = '';
+  };
+  global.ED = ED;
+})(window);
 </script>
 </body>
 </html>
