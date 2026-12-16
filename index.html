@@ -1743,9 +1743,9 @@ function drawPortrait(ctx, W, H, spec, pal, brand, copy, pad, k){
   var gt = ctx.createLinearGradient(0, 0, 0, H*0.42);
   gt.addColorStop(0, 'rgba(6,6,10,0.72)'); gt.addColorStop(1, 'rgba(6,6,10,0)');
   ctx.fillStyle = gt; ctx.fillRect(0, 0, W, H*0.42);
-  var gb = ctx.createLinearGradient(0, H*0.40, 0, H);
-  gb.addColorStop(0, 'rgba(6,6,10,0)'); gb.addColorStop(0.45, 'rgba(6,6,10,0.66)'); gb.addColorStop(1, 'rgba(6,6,10,0.93)');
-  ctx.fillStyle = gb; ctx.fillRect(0, H*0.40, W, H*0.60);
+  var gb = ctx.createLinearGradient(0, H*0.28, 0, H);
+  gb.addColorStop(0, 'rgba(6,6,10,0)'); gb.addColorStop(0.30, 'rgba(6,6,10,0.74)'); gb.addColorStop(1, 'rgba(6,6,10,0.95)');
+  ctx.fillStyle = gb; ctx.fillRect(0, H*0.28, W, H*0.72);
   addGrain(ctx, W, H, 10);
   var ink = '#FFFBF2';
   if (PLATE_MODE) {
