@@ -2705,6 +2705,7 @@ else init();
       TL.accent = pick.ink;
       TL.halo = pick.ratio < 4.5;
       TL.inkRatio = pick.ratio;
+      if (out.portrait) { TL.color = '#FFFBF2'; TL.accent = '#FFFBF2'; TL.halo = false; TL.inkRatio = 99; }
       if (TL.pill) TL.color = '#0B0A12';
     }
     return { W: W, H: H, plate: plate, layers: layers, lights: [], adjust: null, sizeKey: sizeKey, out: out };
