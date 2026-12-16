@@ -347,6 +347,26 @@ function localCopy(b){
   else if (b.occasion === 'ramadan') badge = 'رمضان كريم';
   if (badge && hn.indexOf(normalize(badge)) !== -1) badge = '';
 
+  // رقم واحد بس في التصميم كله: أي رقم اتكرر بين العنوان والبادج والفوتر بيتشال من السطر
+  (function(){
+    function nums(x){ var m = String(x||'').match(/\d+/g); return m || []; }
+    var used = {};
+    nums(head).forEach(function(n){ used[n] = 1; });
+    nums(badge).forEach(function(n){ used[n] = 1; });
+    nums(brand.phone).forEach(function(n){ used[n] = 1; });
+    if (sub) {
+      var segs = sub.split('·').map(function(x){ return x.trim(); }).filter(Boolean);
+      var kept = [];
+      segs.forEach(function(seg){
+        var ns = nums(seg);
+        if (ns.length && ns.some(function(n){ return used[n]; })) return;
+        ns.forEach(function(n){ used[n] = 1; });
+        kept.push(seg);
+      });
+      sub = kept.join(' · ');
+    }
+  })();
+
   return {
     headline: head,
     sub: sub,
@@ -377,6 +397,7 @@ function wrap(ctx, text, maxW, maxLines){
     else { lines.push(cur); cur = words[i]; }
   }
   if (cur) lines.push(cur);
+  lines = lines.map(function(l){ return l.replace(/^[\s·•\-–—,،.:؛]+/, '').trim(); }).filter(Boolean);
   if (maxLines && lines.length > maxLines) {
     lines = lines.slice(0, maxLines);
     lines[maxLines-1] = lines[maxLines-1].replace(/\s+\S*$/, '') + '…';
@@ -907,7 +928,8 @@ function roundRect(ctx, x, y, w, h, r){
 
 /* ================= هامش آمن + تحقق ================= */
 var SAFE_FRAC = 0.045;         // ٤.٥٪ من عرض الكانفس هامش آمن على الأربع جهات
-var BOXES = null;              // بيجمع كل مستطيل نص أثناء الرسم عشان نتحقق منه
+var BOXES = null;
+var HIDE_TAG = false;              // بيجمع كل مستطيل نص أثناء الرسم عشان نتحقق منه
 
 function roundRect(ctx, x, y, w, h, r){
   if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); return; }
@@ -978,7 +1000,7 @@ function drawFooter(ctx, W, H, pal, brand, pad, copy){
   if (brand.phone) {
     text(ctx, brand.phone, pad, y + h*0.66, { size: Math.round(W*0.027), weight:'700', family: FONTS.cairo, align:'left', dir:'ltr', color: pal.ink });
   }
-  if (brand.tagline) {
+  if (brand.tagline && !HIDE_TAG) {
     text(ctx, brand.tagline, pad, y + h*0.26, { size: Math.round(W*0.019), weight:'700', family: FONTS.cairo, align:'left', color: pal.soft });
   }
   return y - H*0.012;   // أول y مسموح للنص فوقه
@@ -1035,6 +1057,7 @@ function drawSub(ctx, W, pal, copy, y, maxW, maxH, pad, centered){
 
 /* ================= المشهد + التخطيط ================= */
 function drawOne(ctx, W, H, spec, k){
+  HIDE_TAG = !!spec.hideTagline;
   var pal = PALETTES[spec.palette] || PALETTES.nightGold;
   var brand = BRANDS[spec.brand] || BRANDS.general;
   var copy = spec.copy || {};
@@ -1494,6 +1517,20 @@ function build(briefText, opts){
       return;
     }
 
+    // لو البريف مش من فئة البراند، بنشيل سطر الفئة من الفوتر بدل ما نطبع حاجتين متضادتين
+    var hideTagline = false;
+    var B = E.BRANDS[brandId];
+    if (B && B.tagline && B.words && B.words.length) {
+      var nb = String(parsed.raw || '').toLowerCase();
+      var nm = String(B.name || '');
+      var catWords = B.words.filter(function(w){ return nm.indexOf(String(w)) === -1; });
+      var hitBrand = catWords.length ? catWords.some(function(w){ return nb.indexOf(String(w).toLowerCase()) !== -1; }) : true;
+      if (!hitBrand) {
+        hideTagline = true;
+        notes.push('البريف مش من فئة «' + B.tagline + '» — شلت سطر الفئة من الفوتر بدل ما يطلع تحت منتج مختلف. غيّر البراند من فوق أو عدّل السطر.');
+      }
+    }
+
     copy.pct = parsed.pct;
     if (qmode) mode = qmode;
     if (window.__bgOverride) bg = window.__bgOverride;
@@ -1501,7 +1538,8 @@ function build(briefText, opts){
     var layout = qlayout || LAYOUTS[state.seed % LAYOUTS.length];
     var spec = {
       size: size, brand: brandId, palette: parsed.palette, copy: copy, layout: layout,
-      bgImage: bg, product: prod, productSource: state.photo, mode: mode, seed: state.seed
+      bgImage: bg, product: prod, productSource: state.photo, mode: mode, seed: state.seed,
+      hideTagline: hideTagline
     };
 
     status('برسم…');
