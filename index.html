@@ -2934,7 +2934,18 @@ else init();
   function onDown(ev) {
     if (busy) return;
     var p = toDoc(ev);
-    if (brushOn) { ensureRetouch(); pushUndo(); brushing = true; lastPt = p; brushAt(p.x, p.y); return; }
+    if (brushMode) {
+      ensureRetouch(); pushUndo();
+      if (brushMode === 'heal') { flattenBase(); brushing = true; lastPt = p; healAt(p.x, p.y); return; }
+      if (brushMode === 'clone') {
+        flattenBase();
+        if (!cloneSrc) { cloneSrc = p; brushing = true; lastPt = p; setHint('المصدر اتحدد — اسحب على المكان اللي عايز تنسخ فيه'); return; }
+        cloneAnchor = p; brushing = true; lastPt = p;
+        cloneAt(p.x, p.y, cloneSrc.x - p.x, cloneSrc.y - p.y);
+        return;
+      }
+      brushing = true; lastPt = p; brushAt(p.x, p.y); return;
+    }
     var lt = hitLight(p.x, p.y);
     var L = lt || hit(p.x, p.y);
     if (L) { selectLayer(L); drag = { L: L, dx: p.x - L.x, dy: p.y - L.y, isLight: !!lt }; }
@@ -2942,7 +2953,13 @@ else init();
     render(true);
   }
   function onMove(ev) {
-    if (brushing) { ev.preventDefault(); var q2 = toDoc(ev); brushAt(q2.x, q2.y); lastPt = q2; return; }
+    if (brushing) {
+      ev.preventDefault(); var q2 = toDoc(ev);
+      if (brushMode === 'heal') healAt(q2.x, q2.y);
+      else if (brushMode === 'clone') { if (cloneAnchor && cloneSrc) cloneAt(q2.x, q2.y, cloneSrc.x - q2.x, cloneSrc.y - q2.y); }
+      else brushAt(q2.x, q2.y);
+      lastPt = q2; return;
+    }
     if (!drag) return;
     ev.preventDefault();
     var p = toDoc(ev);
@@ -3115,6 +3132,7 @@ else init();
 
   /* ---------- التنعيم (ريتوش) ---------- */
   var retouchCanvas = null, brushOn = false, brushing = false, lastPt = null, brushStrength = 0.62;
+  var brushMode = null, flatBase = null, cloneSrc = null, cloneAnchor = null, hintEl = null;
   function ensureRetouch(){
     if (!retouchCanvas) {
       retouchCanvas = document.createElement('canvas');
@@ -3179,14 +3197,116 @@ else init();
     rc.drawImage(tmp, x0, y0);
     render(true);
   }
-  function toggleBrush(){
-    brushOn = !brushOn;
-    if (brushOn) ensureRetouch();
-    if (toolRow) {
-      var b = toolRow.querySelector('#brushBtn');
-      if (b) b.classList.toggle('on', brushOn);
+  /* ---------- الهيل والكلون ---------- */
+  function flattenBase(){
+    var c = document.createElement('canvas'); c.width = doc.W; c.height = doc.H;
+    var g = c.getContext('2d');
+    if (doc.plate) g.drawImage(doc.plate, 0, 0);
+    for (var i = 0; i < doc.layers.length; i++) {
+      var L = doc.layers[i];
+      if (L.visible === false) continue;
+      if (L.type === 'image') {
+        g.save(); g.translate(L.x, L.y); if (L.rot) g.rotate(L.rot);
+        g.drawImage(L.img, -L.w/2, -L.h/2, L.w, L.h); g.restore();
+      } else if (L.type === 'retouch') {
+        g.drawImage(L.canvas, 0, 0);
+      }
     }
+    flatBase = c;
   }
+  function patchVar(x, y, w, h){
+    if (x < 0 || y < 0 || x + w > doc.W || y + h > doc.H) return 1e9;
+    var d = flatBase.getContext('2d').getImageData(x, y, w, h).data;
+    var n = 0, s1 = 0, s2 = 0;
+    for (var k = 0; k < d.length; k += 16) {
+      var v = (d[k] + d[k+1] + d[k+2]) / 3;
+      s1 += v; s2 += v*v; n++;
+    }
+    if (!n) return 1e9;
+    var m = s1/n;
+    return s2/n - m*m;
+  }
+  function patchBlend(tx, ty, sx, sy, rad, strength, match){
+    var rc = retouchCanvas.getContext('2d');
+    var rx0 = Math.round(tx - rad), ry0 = Math.round(ty - rad);
+    var x0 = Math.max(0, rx0), y0 = Math.max(0, ry0);
+    var x1 = Math.min(doc.W, Math.round(tx + rad)), y1 = Math.min(doc.H, Math.round(ty + rad));
+    var w = x1 - x0, h = y1 - y0;
+    if (w < 3 || h < 3) return;
+    var sx0 = Math.round(sx - rad) + (x0 - rx0), sy0 = Math.round(sy - rad) + (y0 - ry0);
+    if (sx0 < 0) sx0 = 0; if (sy0 < 0) sy0 = 0;
+    if (sx0 + w > doc.W) sx0 = doc.W - w;
+    if (sy0 + h > doc.H) sy0 = doc.H - h;
+    var sg = flatBase.getContext('2d');
+    var sD = sg.getImageData(sx0, sy0, w, h).data;
+    var tD = sg.getImageData(x0, y0, w, h).data;
+    /* مطابقة اللون: الباتش ياخد متوسط لون اللي حواليه عشان مايبانش كرقعة */
+    var n = 0, tr = 0, tg2 = 0, tb = 0, sr = 0, sgg = 0, sb = 0;
+    for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) {
+      var dx = (x0 + xx + 0.5 - tx) / rad, dy = (y0 + yy + 0.5 - ty) / rad;
+      if (dx*dx + dy*dy > 0.36) continue;
+      var k = (yy*w + xx) * 4;
+      tr += tD[k]; tg2 += tD[k+1]; tb += tD[k+2];
+      sr += sD[k]; sgg += sD[k+1]; sb += sD[k+2];
+      n++;
+    }
+    var dr = 0, dg = 0, db = 0;
+    if (n && match) { dr = (tr - sr)/n * match; dg = (tg2 - sgg)/n * match; db = (tb - sb)/n * match; }
+    var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+    var tg = tmp.getContext('2d');
+    var out = tg.createImageData(w, h);
+    for (var y2 = 0; y2 < h; y2++) for (var x2 = 0; x2 < w; x2++) {
+      var k2 = (y2*w + x2) * 4;
+      var dx2 = (x0 + x2 + 0.5 - tx) / rad, dy2 = (y0 + y2 + 0.5 - ty) / rad;
+      var d2 = Math.sqrt(dx2*dx2 + dy2*dy2);
+      var a = d2 >= 1 ? 0 : (d2 < 0.4 ? 1 : Math.pow(1 - (d2 - 0.4)/0.6, 1.4));
+      a *= strength;
+      out.data[k2]   = Math.max(0, Math.min(255, sD[k2]   + dr));
+      out.data[k2+1] = Math.max(0, Math.min(255, sD[k2+1] + dg));
+      out.data[k2+2] = Math.max(0, Math.min(255, sD[k2+2] + db));
+      out.data[k2+3] = Math.round(a * 255);
+    }
+    tg.putImageData(out, 0, 0);
+    rc.drawImage(tmp, x0, y0);
+    render(true);
+  }
+  function healAt(px, py){
+    ensureRetouch();
+    var rad = Math.max(5, doc.W * 0.05);
+    var w = Math.round(rad*2), h = Math.round(rad*2), dist = rad * 2.3;
+    var best = null, bestV = 1e18;
+    for (var a2 = 0; a2 < 8; a2++) {
+      var ang = a2 * Math.PI / 4;
+      var sx = px + Math.cos(ang) * dist, sy = py + Math.sin(ang) * dist;
+      var v = patchVar(Math.round(sx - rad), Math.round(sy - rad), w, h);
+      if (v < bestV) { bestV = v; best = { x: sx, y: sy }; }
+    }
+    if (!best) return;
+    patchBlend(px, py, best.x, best.y, rad, Math.min(1, brushStrength + 0.25), 1);
+  }
+  function cloneAt(px, py, offX, offY){
+    ensureRetouch();
+    var rad = Math.max(5, doc.W * 0.05);
+    patchBlend(px, py, px + offX, py + offY, rad, Math.min(1, brushStrength + 0.15), 0);
+  }
+  function setHint(t){
+    if (!hintEl) return;
+    hintEl.textContent = t || '';
+    hintEl.style.display = t ? 'block' : 'none';
+  }
+  function setMode(m){
+    brushMode = (brushMode === m) ? null : m;
+    brushOn = !!brushMode;
+    if (brushMode) ensureRetouch();
+    if (brushMode !== 'clone') cloneSrc = null;
+    cloneAnchor = null;
+    if (toolRow) {
+      var ids = { smooth:'#brushBtn', heal:'#healBtn', clone:'#cloneBtn' };
+      for (var kk in ids) { var b = toolRow.querySelector(ids[kk]); if (b) b.classList.toggle('on', brushMode === kk); }
+    }
+    setHint(brushMode === 'clone' ? 'كلون: دوس على المصدر الأول' : (brushMode === 'heal' ? 'هيل: دوس على النقطة اللي عايز تشيلها' : (brushMode === 'smooth' ? 'تنعيم: اسحب على البشرة' : '')));
+  }
+  function toggleBrush(){ setMode('smooth'); }
 
   /* ---------- تصدير ---------- */
   function exportSize(sizeKey) {
@@ -3253,8 +3373,13 @@ else init();
     var t1 = el('button', 'ed-tool', '+ نص'); t1.onclick = addText;
     var t2 = el('button', 'ed-tool', '+ ضوء'); t2.onclick = addLight;
     var t3 = el('button', 'ed-tool', '+ تعديل'); t3.onclick = addAdjust;
-    var t4 = el('button', 'ed-tool', 'تنعيم'); t4.id = 'brushBtn'; t4.onclick = toggleBrush;
-    toolRow.appendChild(t1); toolRow.appendChild(t2); toolRow.appendChild(t3); toolRow.appendChild(t4);
+    var t4 = el('button', 'ed-tool', 'تنعيم'); t4.id = 'brushBtn'; t4.onclick = function(){ setMode('smooth'); };
+    var t5 = el('button', 'ed-tool', 'هيل'); t5.id = 'healBtn'; t5.onclick = function(){ setMode('heal'); };
+    var t6 = el('button', 'ed-tool', 'كلون'); t6.id = 'cloneBtn'; t6.onclick = function(){ setMode('clone'); };
+    toolRow.appendChild(t1); toolRow.appendChild(t2); toolRow.appendChild(t3);
+    toolRow.appendChild(t4); toolRow.appendChild(t5); toolRow.appendChild(t6);
+    hintEl = el('div', 'ed-hint'); hintEl.style.cssText = 'display:none;font-size:11px;opacity:.8;padding:2px 8px;';
+    toolRow.appendChild(hintEl);
     var sw = document.createElement('input');
     sw.type = 'range'; sw.min = '10'; sw.max = '95'; sw.value = '62'; sw.id = 'brushStrength';
     sw.className = 'ed-range'; sw.title = 'قوة التنعيم';
