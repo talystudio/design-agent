@@ -199,7 +199,7 @@ var PALETTES = {
 var BRANDS = {
   taly: {
     id:'taly', name:'تالي ستور', tagline:'ملابس محجبات', handle:'',
-    phone:'01201569045', cta:'اطلبي واتساب', headFont:FONTS.amiri, bodyFont:FONTS.cairo,
+    phone:'01201569045', cta:'اطلبي على واتساب', headFont:FONTS.amiri, bodyFont:FONTS.cairo,
     palette:'nightGold',
     scene:'soft window light falling across a plain warm plaster wall, gentle shadow edge, subtle texture, shallow depth of field, muted cream and stone tones, empty surface',
     words:['تالي','تالى','taly','ملابس','فساتين','فستان','محجبات','عبايات','عباية','هودي','بلوزة','بلوزات','سيت','كارديجان','جاكيت','شتوي','شتا']
@@ -637,6 +637,58 @@ function autoMatte(srcCanvas){
     for (var p10 = 0; p10 < w*h; p10++) if (lab[p10] && lab[p10] !== bestLab) bl[p10] = 0;
   }
 
+  // قص ظل المنتج لو ملتصق بيه: صفوف قاع مطفية اللون (رمادي الظل) بتتشال كلها
+  var totSat = 0, totN = 0;
+  for (var ps = 0; ps < w*h; ps++) {
+    if (bl[ps] <= 0.5) continue;
+    var i5 = ps*4;
+    totSat += Math.max(d[i5], d[i5+1], d[i5+2]) - Math.min(d[i5], d[i5+1], d[i5+2]);
+    totN++;
+  }
+  var meanSat = totN ? totSat / totN : 0;
+  if (meanSat > 40) {
+    var rowSat = new Float32Array(h), rowN = new Int32Array(h);
+    for (var yq = 0; yq < h; yq++) for (var xq = 0; xq < w; xq++) {
+      var pq = yq*w + xq;
+      if (bl[pq] <= 0.5) continue;
+      var i6 = pq*4;
+      rowSat[yq] += Math.max(d[i6], d[i6+1], d[i6+2]) - Math.min(d[i6], d[i6+1], d[i6+2]);
+      rowN[yq]++;
+    }
+    var cutFrom = h;
+    for (var yr = h-1; yr >= 0; yr--) {
+      if (!rowN[yr]) continue;
+      if (rowSat[yr] / rowN[yr] < meanSat * 0.38) cutFrom = yr; else break;
+    }
+    if (cutFrom < h) for (var yz = cutFrom; yz < h; yz++) for (var xz = 0; xz < w; xz++) bl[yz*w+xz] = 0;
+  }
+
+  // قص الظل الجانبي: في آخر ٣٥٪ من الجسم، بنمسك امتداد البكسلات الملوّنة بس
+  (function(){
+    var top = h, bot = 0;
+    for (var y0 = 0; y0 < h; y0++) {
+      var any = false;
+      for (var x0 = 0; x0 < w; x0++) if (bl[y0*w+x0] > 0.5) { any = true; break; }
+      if (any) { if (y0 < top) top = y0; if (y0 > bot) bot = y0; }
+    }
+    if (bot <= top) return;
+    var startY = Math.floor(top + (bot - top) * 0.65);
+    var thr = Math.max(30, meanSat * 0.45);
+    for (var y1 = startY; y1 <= bot; y1++) {
+      var lo = -1, hi = -1;
+      for (var x1 = 0; x1 < w; x1++) {
+        if (bl[y1*w+x1] <= 0.5) continue;
+        var i7 = (y1*w+x1)*4;
+        var sat = Math.max(d[i7], d[i7+1], d[i7+2]) - Math.min(d[i7], d[i7+1], d[i7+2]);
+        if (sat >= thr) { if (lo < 0) lo = x1; hi = x1; }
+      }
+      if (lo < 0) continue;
+      for (var x2 = 0; x2 < w; x2++) {
+        if (x2 < lo - 8 || x2 > hi + 8) bl[y1*w+x2] = 0;
+      }
+    }
+  })();
+
   var out = document.createElement('canvas'); out.width = w; out.height = h;
   var ox = out.getContext('2d');
   var od = ox.createImageData(w, h);
@@ -769,6 +821,27 @@ function compositeProduct(ctx, prod, W, H, box, pal){
   ctx.scale(1, -0.16);
   ctx.drawImage(tinted, 0, 0, bw, bh);
   ctx.restore();
+}
+
+/* سطح تحت المنتج: خط أفق ناعم + بركة ضوء، فالظل يقع على أرض حقيقية */
+function drawFloorPlane(ctx, W, H, pal, baseY){
+  var fh = H - baseY;
+  var g = ctx.createLinearGradient(0, baseY - H*0.01, 0, H);
+  g.addColorStop(0, pal.dark + '0.10)');
+  g.addColorStop(0.35, pal.dark + '0.30)');
+  g.addColorStop(1, pal.dark + '0.62)');
+  ctx.fillStyle = g; ctx.fillRect(0, baseY - H*0.01, W, fh + H*0.01);
+
+  var pool = ctx.createRadialGradient(W*0.42, baseY + fh*0.25, 0, W*0.42, baseY + fh*0.25, W*0.7);
+  pool.addColorStop(0, pal.light + '0.16)');
+  pool.addColorStop(1, pal.light + '0)');
+  ctx.fillStyle = pool; ctx.fillRect(0, baseY, W, fh);
+
+  var hl = ctx.createLinearGradient(0, baseY - W*0.006, 0, baseY + W*0.006);
+  hl.addColorStop(0, pal.light + '0)');
+  hl.addColorStop(0.5, pal.light + '0.18)');
+  hl.addColorStop(1, pal.light + '0)');
+  ctx.fillStyle = hl; ctx.fillRect(0, baseY - W*0.006, W, W*0.012);
 }
 
 /* ================= رسم التصميم ================= */
@@ -973,23 +1046,66 @@ function drawOne(ctx, W, H, spec, k){
 
   } else if (mode === 'hero') {
     var footerTop = H - H*0.155;
-    var bp3 = copy.badge ? pill(ctx, copy.badge, W - pad, pad + W*0.080, { size: Math.round(W*0.030*k), fill: pal.accent, ink: pal.onAccent }) : { h:0 };
-    var headTop = pad + W*0.080 + bp3.h + (bp3.h ? W*0.024 : 0);
-    // سقف ارتفاع العنوان: ما يسمحش للمنتج ياخد أكتر من ٤٢٪ من الطول
-    var headMaxH = Math.max(H*0.16, H*0.58 - headTop);
-    var hb = headlineBlock(ctx, W, pal, copy, headTop, W - pad*2, headMaxH, 3,
-                           Math.round(W*0.110*k), Math.round(W*0.056), brand.headFont, false, W - pad);
-    var subBottom = drawSub(ctx, W, pal, copy, hb.bottom, W - pad*2, Math.min(H*0.09, footerTop - hb.bottom), pad, false);
-
     var prod = spec.product;
-    var baseY = footerTop - W*0.015;
-    var topLimit = Math.max(subBottom + W*0.04, H*0.42);
-    var maxH2 = Math.max(W*0.22, baseY - topLimit);
-    var maxW2 = W * (H > W*1.5 ? 0.84 : 0.78);
-    var sc2 = Math.min(maxW2 / prod.width, maxH2 / prod.height);
-    var dw = prod.width * sc2, dh = prod.height * sc2;
-    productBox = { x:(W-dw)/2, y: baseY - dh, w: dw, h: dh };
-    compositeProduct(ctx, prod, W, H, productBox, pal);
+    var layout = spec.layout || 'center';
+
+    if (layout === 'split') {
+      /* المنتج على الشمال، والنص في عمود على اليمين */
+      var colLeft = W*0.50;
+      var textW = (W - pad) - colLeft;
+      var baseY2 = footerTop - W*0.02;
+      drawFloorPlane(ctx, W, H, pal, baseY2);
+      var maxWp = colLeft - W*0.02, maxHp = H*0.46;
+      var sc3 = Math.min(maxWp / prod.width, maxHp / prod.height);
+      var dw3 = prod.width * sc3, dh3 = prod.height * sc3;
+      var box3 = { x:(colLeft - dw3)/2, y: baseY2 - dh3, w: dw3, h: dh3 };
+      compositeProduct(ctx, prod, W, H, box3, pal);
+      productBox = box3;
+
+      var bp5 = copy.badge ? pill(ctx, copy.badge, W - pad, pad + W*0.10, { size: Math.round(W*0.028*k), fill: pal.accent, ink: pal.onAccent }) : { h:0 };
+      var headTop5 = pad + W*0.10 + bp5.h + (bp5.h ? W*0.026 : 0);
+      var hb5 = headlineBlock(ctx, W, pal, copy, headTop5, textW, footerTop - headTop5 - W*0.06, 3,
+                              Math.round(W*0.088*k), Math.round(W*0.048), brand.headFont, false, W - pad);
+      drawSub(ctx, W, pal, copy, hb5.bottom, textW, footerTop - hb5.bottom, pad, false);
+
+    } else if (layout === 'low') {
+      /* المنتج فوق، والنص في التلت التحتاني */
+      var top6 = pad + W*0.085;
+      var maxH6 = H*0.40, maxW6 = W*0.82;
+      var sc6 = Math.min(maxW6 / prod.width, maxH6 / prod.height);
+      var dw6 = prod.width * sc6, dh6 = prod.height * sc6;
+      var baseY6 = top6 + dh6;
+      drawFloorPlane(ctx, W, H, pal, baseY6);
+      var box6 = { x:(W - dw6)/2, y: top6, w: dw6, h: dh6 };
+      compositeProduct(ctx, prod, W, H, box6, pal);
+      productBox = box6;
+
+      var textTop = baseY6 + W*0.055;
+      var bp6 = copy.badge ? pill(ctx, copy.badge, W/2, textTop, { size: Math.round(W*0.028*k), align:'center', fill: pal.accent, ink: pal.onAccent }) : { h:0 };
+      var headTop6 = textTop + bp6.h + (bp6.h ? W*0.022 : 0);
+      var hb6 = headlineBlock(ctx, W, pal, copy, headTop6, W - pad*2, footerTop - headTop6 - W*0.02, 2,
+                              Math.round(W*0.095*k), Math.round(W*0.052), brand.headFont, true);
+      drawSub(ctx, W, pal, copy, hb6.bottom, W - pad*2, footerTop - hb6.bottom, pad, true);
+
+    } else {
+      /* الافتراضي: عنوان فوق، منتج تحت في النص */
+      var baseY7 = footerTop - W*0.015;
+      drawFloorPlane(ctx, W, H, pal, baseY7);
+      var bp3 = copy.badge ? pill(ctx, copy.badge, W - pad, pad + W*0.080, { size: Math.round(W*0.030*k), fill: pal.accent, ink: pal.onAccent }) : { h:0 };
+      var headTop = pad + W*0.080 + bp3.h + (bp3.h ? W*0.024 : 0);
+      var headMaxH = Math.max(H*0.16, H*0.58 - headTop);
+      var hb = headlineBlock(ctx, W, pal, copy, headTop, W - pad*2, headMaxH, 3,
+                             Math.round(W*0.110*k), Math.round(W*0.056), brand.headFont, false, W - pad);
+      var subBottom = drawSub(ctx, W, pal, copy, hb.bottom, W - pad*2, Math.min(H*0.09, footerTop - hb.bottom), pad, false);
+
+      var topLimit = Math.max(subBottom + W*0.04, H*0.42);
+      var maxH2 = Math.max(W*0.22, baseY7 - topLimit);
+      var maxW2 = W * (H > W*1.5 ? 0.84 : 0.78);
+      var sc2 = Math.min(maxW2 / prod.width, maxH2 / prod.height);
+      var dw = prod.width * sc2, dh = prod.height * sc2;
+      productBox = { x:(W-dw)/2, y: baseY7 - dh, w: dw, h: dh };
+      compositeProduct(ctx, prod, W, H, productBox, pal);
+    }
     drawFooter(ctx, W, H, pal, brand, pad, copy);
 
   } else {
@@ -1317,8 +1433,10 @@ function build(briefText, opts){
     copy.pct = parsed.pct;
     if (qmode) mode = qmode;
     if (window.__bgOverride) bg = window.__bgOverride;
+    var LAYOUTS = ['center', 'split', 'low'];
+    var layout = LAYOUTS[state.seed % LAYOUTS.length];
     var spec = {
-      size: size, brand: brandId, palette: parsed.palette, copy: copy,
+      size: size, brand: brandId, palette: parsed.palette, copy: copy, layout: layout,
       bgImage: bg, product: prod, productSource: state.photo, mode: mode, seed: state.seed
     };
 
@@ -1328,6 +1446,7 @@ function build(briefText, opts){
     state.lastSpec = spec;
 
     if (qdebug) notes.push('matte: ' + JSON.stringify({ok:matteInfo && matteInfo.ok, ratio:matteInfo && +matteInfo.ratio.toFixed(2), fills:matteInfo && +matteInfo.fills.toFixed(2), edges:matteInfo && matteInfo.edges}));
+    if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج شمال ونص يمين', low:'منتج فوق ونص تحت'})[layout]);
     if (spec.layoutOk === false) notes.push('التخطيط مخرجش جوه الهامش الآمن — قللت المقاسات وحاولت تاني');
     var src = bg ? 'خلفية مولّدة' : 'خلفية محلية';
     var matteTxt = mode === 'hero' ? ' · المنتج متفرّغ ومركّب في المشهد' :
