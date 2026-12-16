@@ -1168,6 +1168,7 @@ function text(ctx, str, x, y, o){
 }
 
 function pill(ctx, label, xRight, y, o){
+  if (PLATE_MODE) return { bottom: 0, size: 0, lines: 0, h: 0 };
   o = o || {};
   var fs = o.size || Math.round(1080 * 0.032);
   var fam = o.family || BODYF;
@@ -1186,6 +1187,7 @@ function pill(ctx, label, xRight, y, o){
 }
 
 function drawHeader(ctx, W, pal, brand, pad){
+  if (PLATE_MODE) return { bottom: 0, size: 0, lines: 0, h: 0 };
   if (!brand.name) return;
   var tw = text(ctx, brand.name, mx(W - pad), pad + W*0.030, { size: Math.round(W*0.030), weight:'700', family: HEADF, align: AL(), color: pal.ink });
   ctx.fillStyle = pal.accent;
@@ -1193,6 +1195,7 @@ function drawHeader(ctx, W, pal, brand, pad){
 }
 
 function drawFooter(ctx, W, H, pal, brand, pad, copy, opts){
+  if (PLATE_MODE) return { bottom: 0, size: 0, lines: 0, h: 0 };
   opts = opts || {};
   var fh = H * (opts.soft ? 0.11 : 0.17);
   var g = ctx.createLinearGradient(0, H - fh, 0, H);
@@ -1212,6 +1215,7 @@ function drawFooter(ctx, W, H, pal, brand, pad, copy, opts){
 
 /* العنوان: بيختار أكبر مقاس يقعد في العرض والارتفاع المسموحين مع بعض */
 function headlineBlock(ctx, W, pal, copy, startY, maxW, maxH, maxLines, maxSize, minSize, family, centered, xRight, measureOnly){
+  if (PLATE_MODE && !measureOnly) return { bottom: 0, size: 0, lines: 0, h: 0 };
   var size = Math.round(maxSize), chosen = null;
   for (; size >= minSize; size -= 2) {
     ctx.font = '700 ' + size + 'px ' + family + ', "CairoD", sans-serif';
@@ -1247,6 +1251,7 @@ function headlineBlock(ctx, W, pal, copy, startY, maxW, maxH, maxLines, maxSize,
 }
 
 function drawSub(ctx, W, pal, copy, y, maxW, maxH, pad, centered, xRight){
+  if (PLATE_MODE) return { bottom: 0, size: 0, lines: 0, h: 0 };
   if (!copy.sub || maxH < W*0.03) return y;
   var size = Math.round(W*0.030);
   for (; size >= Math.round(W*0.022); size -= 2) {
@@ -1724,7 +1729,9 @@ function textBand(ctx, W, H, pal, top, bottom){
   ctx.fillRect(0, top, W, bottom - top);
 }
 
+var PLATE_MODE = false;
 function drawOne(ctx, W, H, spec, k){
+  PLATE_MODE = !!spec.plate;
   LTR = spec.lang === 'en';
   CW = W;
   HEADF = LTR ? (spec.headFamily || FONTS.serif) : FONTS.amiri;
