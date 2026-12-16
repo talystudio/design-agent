@@ -1259,6 +1259,36 @@ function drawGallery(ctx, W, H, spec, k, pal, brand, copy, pad){
 }
 
 /* شريط تظليل خلف النص عشان الكلام ميقفش نصه على الحيطة ونصه على الأرضية */
+/* السطر التحتاني: بيتقاس زيه زي العنوان — نفس القياس، مش قياس الخلفية */
+function drawSubMeasured(ctx, W, H, pal, copy, y, maxW, maxH, pad, xRight){
+  if (!copy.sub || maxH < W*0.030) return { bottom: y, scrim: false };
+  var size = Math.round(W*0.030);
+  ctx.font = '400 ' + size + 'px ' + BODYF + ', "CairoD", sans-serif';
+  ctx.direction = LTR ? 'ltr' : 'rtl';
+  var lines = wrap(ctx, copy.sub, maxW, 0);
+  if (lines.length > 2) lines = lines.slice(0, 2);
+  var widest = 0;
+  for (var i = 0; i < lines.length; i++) widest = Math.max(widest, ctx.measureText(lines[i]).width);
+  var xr = xRight || (W - pad);
+  var rect = { x: LTR ? xr : xr - widest, y: y, w: widest, h: lines.length*size*1.55 + size*0.25 };
+  var pick = pickInk(ctx, rect, ['#FFFBF2', '#0B0A12']);
+  var ink = pick.color, usedScrim = false;
+  if (pick.ratio < 7) {                      // النص الصغير محتاج تباين أعلى: هالة مش ستارة
+    ink = '#FFFBF2';
+    usedScrim = true;
+  }
+  var yy = y + size*1.25;
+  ctx.save();
+  if (usedScrim) { ctx.shadowColor = 'rgba(6,5,14,.88)'; ctx.shadowBlur = Math.round(W*0.016); ctx.shadowOffsetY = 0; }
+  for (var j = 0; j < lines.length; j++){
+    text(ctx, lines[j], xr, yy, { size: size, weight: usedScrim ? '700' : '400', family: BODYF, align: AL(), color: ink });
+    if (usedScrim) text(ctx, lines[j], xr, yy, { size: size, weight: '700', family: BODYF, align: AL(), color: ink });
+    yy += size*1.55;
+  }
+  ctx.restore();
+  return { bottom: yy, scrim: usedScrim, ink: ink };
+}
+
 /* النص بلونين: غامق على المنتج، فاتح على الخلفية — زي المرجع اللي بيغيّر لون الحروف
    لما تعدي من الحقل للتوبل. القناع هو شكل المنتج نفسه، مش مستطيله. */
 function drawTypeTwoTone(ctx, W, H, prodCanvas, box, drawFn, darkHex, lightHex){
@@ -1635,7 +1665,6 @@ function drawOne(ctx, W, H, spec, k){
           var pw = {}; for (var k9 in pal) pw[k9] = pal[k9];
           pw.ink = '#FFFFFF'; pw.accent = '#FFFFFF'; pw.soft = 'rgba(255,255,255,0.95)';
           headlineBlock(c2, W, pw, copy, startY8, maxW8, H*0.34, 2, headMax8, Math.round(W*0.082), HEADF, false, hx8);
-          drawSub(c2, W, pw, copy, m8.bottom, maxW8, baseY8 - m8.bottom - W*0.04, pad, false, hx8);
         }, inkDark, inkLight);
       }
 
@@ -1655,11 +1684,11 @@ function drawOne(ctx, W, H, spec, k){
         palHead8.ink = ink8; palHead8.accent = ink8;
         palHead8.soft = _rgba(ink8, 0.94);
         hb8 = headlineBlock(ctx, W, palHead8, copy, startY8, maxW8, H*0.34, 2, headMax8, Math.round(W*0.082), HEADF, false, hx8);
-        drawSub(ctx, W, palHead8, copy, hb8.bottom, maxW8, baseY8 - hb8.bottom - W*0.04, pad, false, hx8);
       }
+      var subRes = drawSubMeasured(ctx, W, H, pal, copy, hb8.bottom, maxW8, baseY8 - hb8.bottom - W*0.04, pad, hx8);
       drawFooter(ctx, W, H, pal, brand, pad, copy);
 
-      spec.rebuild = { share: achieved, cut: cutEdge, overlap: over8, headSize: headMax8, target: target, twoTone: two, ratio: pick8 ? pick8.ratio : 99 };
+      spec.rebuild = { share: achieved, cut: cutEdge, overlap: over8, headSize: headMax8, target: target, twoTone: two, ratio: pick8 ? pick8.ratio : 99, subScrim: !!(subRes && subRes.scrim) };
     } else if (layout === 'split') {
       /* المنتج على الشمال، والنص في عمود على اليمين */
       var colLeft = W*0.50;
