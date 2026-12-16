@@ -996,6 +996,7 @@ var SAFE_FRAC = 0.045;         // ٤.٥٪ من عرض الكانفس هامش آ
 var BOXES = null;
 var LTR = false, CW = 1080, HEADF = FONTS.black, BODYF = FONTS.cairo;
 function mx(x){ return LTR ? (CW - x) : x; }
+function placeBox(b){ return LTR ? { x: CW - b.x - b.w, y: b.y, w: b.w, h: b.h } : b; }
 function AL(){ return LTR ? 'left' : 'right'; }
 var HIDE_TAG = false;              // بيجمع كل مستطيل نص أثناء الرسم عشان نتحقق منه
 
@@ -1177,6 +1178,8 @@ function drawGallery(ctx, W, H, spec, k, pal, brand, copy, pad){
 
   drawFloorPlane(ctx, W, H, pal, bandBot);
 
+  if (LTR) { for (var ci = 0; ci < cells.length; ci++) cells[ci] = placeBox(cells[ci]); }
+
   for (var i = 0; i < cells.length && i < n; i++) {
     var c = cells[i], pr = prods[i];
     if (!pr) continue;
@@ -1219,8 +1222,18 @@ function drawGallery(ctx, W, H, spec, k, pal, brand, copy, pad){
   drawFooter(ctx, W, H, pal, brand, pad, copy);
   addGrain(ctx, W, H, 6);
 
-  if (union && LTR) union = { x: W - union.x - union.w, y: union.y, w: union.w, h: union.h };
   return union;
+}
+
+/* شريط تظليل خلف النص عشان الكلام ميقفش نصه على الحيطة ونصه على الأرضية */
+function textBand(ctx, W, H, pal, top, bottom){
+  var g = ctx.createLinearGradient(0, top, 0, bottom);
+  g.addColorStop(0, pal.scrim + '0)');
+  g.addColorStop(0.18, pal.scrim + '0.42)');
+  g.addColorStop(0.75, pal.scrim + '0.62)');
+  g.addColorStop(1, pal.scrim + '0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, top, W, bottom - top);
 }
 
 function drawOne(ctx, W, H, spec, k){
@@ -1306,10 +1319,11 @@ function drawOne(ctx, W, H, spec, k){
       var maxWp = (colLeft - W*0.02) - leftSafe, maxHp = baseY2 - (pad + W*0.06);
       var sc3 = Math.min(maxWp / prod.width, maxHp / prod.height);
       var dw3 = prod.width * sc3, dh3 = prod.height * sc3;
-      var box3 = { x: Math.max(leftSafe, (colLeft - dw3)/2), y: baseY2 - dh3, w: dw3, h: dh3 };
+      var box3 = placeBox({ x: Math.max(leftSafe, (colLeft - dw3)/2), y: baseY2 - dh3, w: dw3, h: dh3 });
       compositeProduct(ctx, prod, W, H, box3, pal);
       productBox = box3;
 
+      textBand(ctx, W, H, pal, 0, footerTop + H*0.02);
       var bp5 = copy.badge ? pill(ctx, copy.badge, W - pad, pad + W*0.10, { size: Math.round(W*0.028*k), fill: pal.accent, ink: pal.onAccent }) : { h:0 };
       var headTop5 = pad + W*0.10 + bp5.h + (bp5.h ? W*0.026 : 0);
       var hb5 = headlineBlock(ctx, W, pal, copy, headTop5, textW, footerTop - headTop5 - W*0.06, 3,
@@ -1324,11 +1338,12 @@ function drawOne(ctx, W, H, spec, k){
       var dw6 = prod.width * sc6, dh6 = prod.height * sc6;
       var baseY6 = top6 + dh6;
       drawFloorPlane(ctx, W, H, pal, baseY6);
-      var box6 = { x:(W - dw6)/2, y: top6, w: dw6, h: dh6 };
+      var box6 = placeBox({ x:(W - dw6)/2, y: top6, w: dw6, h: dh6 });
       compositeProduct(ctx, prod, W, H, box6, pal);
       productBox = box6;
 
-      var textTop = baseY6 + W*0.055;
+      var textTop = baseY6 + W*0.080;
+      textBand(ctx, W, H, pal, baseY6 + W*0.030, footerTop + H*0.02);
       var bp6 = copy.badge ? pill(ctx, copy.badge, W/2, textTop, { size: Math.round(W*0.028*k), align:'center', fill: pal.accent, ink: pal.onAccent }) : { h:0 };
       var headTop6 = textTop + bp6.h + (bp6.h ? W*0.022 : 0);
       var hb6 = headlineBlock(ctx, W, pal, copy, headTop6, W - pad*2, footerTop - headTop6 - W*0.02, 2,
@@ -1351,7 +1366,7 @@ function drawOne(ctx, W, H, spec, k){
       var maxW2 = W * (H > W*1.5 ? 0.84 : 0.78);
       var sc2 = Math.min(maxW2 / prod.width, maxH2 / prod.height);
       var dw = prod.width * sc2, dh = prod.height * sc2;
-      productBox = { x:(W-dw)/2, y: baseY7 - dh, w: dw, h: dh };
+      productBox = placeBox({ x:(W-dw)/2, y: baseY7 - dh, w: dw, h: dh });
       compositeProduct(ctx, prod, W, H, productBox, pal);
     }
     drawFooter(ctx, W, H, pal, brand, pad, copy);
@@ -1402,7 +1417,6 @@ function drawOne(ctx, W, H, spec, k){
   }
 
   addGrain(ctx, W, H, 6);
-  if (productBox && LTR) productBox = { x: W - productBox.x - productBox.w, y: productBox.y, w: productBox.w, h: productBox.h };
   return productBox;
 }
 
