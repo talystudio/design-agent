@@ -2415,12 +2415,14 @@ function build(briefText, opts){
 
     if (qdebug) notes.push('matte: ' + JSON.stringify({ok:matteInfo && matteInfo.ok, ratio:matteInfo && +matteInfo.ratio.toFixed(2), fills:matteInfo && +matteInfo.fills.toFixed(2), edges:matteInfo && matteInfo.edges}));
     if (spec.reading) notes.push('المرجع: ' + readingLines(spec.reading, spec.rebuild).join(' · '));
+    else if (spec.portrait) notes.push('تخطيط: صورة رأسية مالية الكادر، العنوان تحت والسطر التحتاني تحته');
     else if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج في ناحية ونص في ناحية', low:'منتج فوق ونص تحت'})[layout]);
     if (mode === 'gallery') notes.push('تخطيط: ' + products.length + ' مراجع في التصميم');
     if (parsed.lang === 'en') notes.push('البريف إنجليزي — الخط والاتجاه إنجليزي');
     if (spec.layoutOk === false) notes.push('التخطيط مخرجش جوه الهامش الآمن — قللت المقاسات وحاولت تاني');
     var src = bg ? 'خلفية مولّدة' : 'خلفية محلية';
-    var matteTxt = mode === 'hero' ? ' · المنتج متفرّغ ومركّب في المشهد' :
+    var matteTxt = spec.portrait ? ' · بورتريه: الصورة مالية الكادر من غير تفريغ والنص فوقها' :
+                   mode === 'hero' ? ' · المنتج متفرّغ ومركّب في المشهد' :
                    mode === 'panel' ? ' · الصورة في بانل' :
                    mode === 'gallery' ? ' · المراجع مركّبة في المشهد' : ' · بوستر نص';
     var copyTxt = copy.source === 'groq' ? ' · الكوبي من الموديل' : ' · كوبي محلي';
@@ -2657,7 +2659,7 @@ else init();
     var plate = document.createElement('canvas');
     plate.width = W; plate.height = H;
     if (ENG() && ENG().renderDesign) ENG().renderDesign(plate, plateSpec);
-    var out = plateSpec.out || spec.out || {};
+    var out = (spec.out && (spec.out.head || spec.out.portrait)) ? spec.out : (plateSpec.out || spec.out || {});
     var prod = spec.product;
     var layers = [];
     if (!out.portrait) layers.push({ id: uid('im'), type: 'image', name: 'المنتج', img: prod,
