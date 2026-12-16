@@ -2001,31 +2001,25 @@ function drawOne(ctx, W, H, spec, k){
       ctx.save(); ctx.globalAlpha = 0.30; ctx.fillStyle = pal.onAccent;
       ctx.fillRect(bandX, 0, Math.max(2, W*0.0022), H); ctx.restore();
 
-      var maxH9 = baseY9 - (pad + W*0.10), maxW9 = W*0.54;
-      var sc9 = Math.min(maxW9 / prod.width, maxH9 / prod.height);
-      var dw9 = prod.width * sc9, dh9 = prod.height * sc9;
-      productBox = { x: bandX - dw9 * 0.60, y: baseY9 - dh9, w: dw9, h: dh9 };
-      compositeProduct(ctx, prod, W, H, productBox, pal);
-
       var palB = {}; for (var kB in pal) palB[kB] = pal[kB];
       palB.ink = pal.onAccent; palB.accent = pal.onAccent; palB.soft = _rgba(pal.onAccent, 0.92);
       var edgeB = W - pad*0.75, textW9 = bandW - pad*1.1;
-      /* النص بيكبر ليملا الشريط، والبلوك بيتوسّط رأسياً فالفراغ الميت يختفي */
-      var probeSize9 = Math.round(W*0.104*k);
-      ctx.font = '700 ' + probeSize9 + 'px ' + HEADF + ', "CairoD", sans-serif';
-      var probeL9 = wrap(ctx, copy.headline, textW9, 0);
-      var probeH9 = Math.min(probeL9.length, 3) * probeSize9 * 0.98 + probeSize9 * 0.26;
-      var badgeH9 = copy.badge ? W*0.026*2.15 + W*0.028 : 0;
-      var subEst9 = copy.sub ? W*0.082 : 0;
-      var blockH9 = probeH9 + badgeH9 + subEst9;
-      var startY9 = Math.max(pad + W*0.06, (H - blockH9) * 0.44);
-      var bp9 = copy.badge ? pill(ctx, copy.badge, edgeB, startY9, { size: Math.round(W*0.026*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
-      var top9 = startY9 + bp9.h + (bp9.h ? W*0.028 : 0);
-      var hb9 = headlineBlock(ctx, W, palB, copy, top9, textW9, H*0.44, 3,
-                              probeSize9, Math.round(W*0.055), HEADF, false, edgeB);
-      var subB9 = drawSub(ctx, W, palB, copy, hb9.bottom, textW9, footerTop - hb9.bottom, pad, false, edgeB);
+      /* النص في أعلى الشريط، والمنتج بيعدي حد الشريط من تحت: عمق من غير ما النص يركب على المنتج */
+      var probeSize9 = Math.round(W*0.108*k);
+      var bp9 = copy.badge ? pill(ctx, copy.badge, edgeB, H*0.075, { size: Math.round(W*0.026*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
+      var top9 = H*0.075 + bp9.h + (bp9.h ? W*0.028 : 0);
+      var hb9 = headlineBlock(ctx, W, palB, copy, top9, textW9, H*0.34, 3,
+                              probeSize9, Math.round(W*0.058), HEADF, false, edgeB);
+      var subB9 = drawSub(ctx, W, palB, copy, hb9.bottom, textW9, H*0.14, pad, false, edgeB);
       ctx.save(); ctx.fillStyle = _rgba(pal.onAccent, 0.55);
-      ctx.fillRect(edgeB - W*0.16, subB9 + W*0.035, W*0.16, Math.max(2, W*0.0035)); ctx.restore();
+      ctx.fillRect(edgeB - W*0.16, subB9 + W*0.026, W*0.16, Math.max(2, W*0.0035)); ctx.restore();
+
+      var typeBottom9 = subB9 + W*0.050;
+      var maxH9 = Math.max(W*0.20, baseY9 - typeBottom9 - W*0.045), maxW9 = W*0.56;
+      var sc9 = Math.min(maxW9 / prod.width, maxH9 / prod.height);
+      var dw9 = prod.width * sc9, dh9 = prod.height * sc9;
+      productBox = { x: bandX - dw9 * 0.58, y: baseY9 - dh9, w: dw9, h: dh9 };
+      compositeProduct(ctx, prod, W, H, productBox, pal);
 
     } else if (layout === 'card') {
       /* كارت لون في الركن، النص جوّاه محاذي للهامش، والمنتج طالع من فوق حد الكارت */
@@ -2045,15 +2039,15 @@ function drawOne(ctx, W, H, spec, k){
       palC.ink = pal.onAccent; palC.accent = pal.onAccent; palC.soft = _rgba(pal.onAccent, 0.92);
       var edgeC = cardX + cardW - pad*0.45, textW10 = cardW - pad*0.95;
       /* النص بيتقاس ويتحط من تحت بمسافة محترمة، مش لازق في حد الكارت */
-      var probeSize10 = Math.round(W*0.080*k);
+      var probeSize10 = Math.round(W*0.086*k);
       ctx.font = '700 ' + probeSize10 + 'px ' + HEADF + ', "CairoD", sans-serif';
       var probeL10 = wrap(ctx, copy.headline, textW10, 0);
       var probeH10 = Math.min(probeL10.length, 2) * probeSize10 * 0.98 + probeSize10 * 0.26;
       var badgeH10 = copy.badge ? W*0.024*2.15 + W*0.020 : 0;
       var subEst10 = copy.sub ? W*0.076 : 0;
       var blockH10 = probeH10 + badgeH10 + subEst10;
-      var bottomPad10 = W*0.085;
-      var tTop10 = Math.max(cardY + W*0.045, cardY + cardH - bottomPad10 - blockH10);
+      var bottomPad10 = W*0.125;
+      var tTop10 = Math.max(cardY + W*0.055, cardY + cardH - bottomPad10 - blockH10);
       var bp10 = copy.badge ? pill(ctx, copy.badge, edgeC, tTop10, { size: Math.round(W*0.024*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
       var hTop10 = tTop10 + bp10.h + (bp10.h ? W*0.020 : 0);
       var hb10 = headlineBlock(ctx, W, palC, copy, hTop10, textW10, cardY + cardH - bottomPad10 - hTop10, 2,
