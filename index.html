@@ -2802,6 +2802,26 @@ else init();
   function drawLights() {
     var ls = doc.lights || [];
     if (!ls.length) return;
+    /* إضاءة اتجاهية: الضوء من ناحية والظل من الناحية التانية، بتشتغل على المنتج وعلى الوش */
+    for (var d = 0; d < ls.length; d++) {
+      var LD = ls[d];
+      if (LD.visible === false || LD.dir === undefined || LD.dir === null) continue;
+      var a = LD.dir * Math.PI / 180;
+      var cx0 = doc.W/2, cy0 = doc.H/2;
+      var dx = Math.cos(a), dy = Math.sin(a);
+      var len = (Math.abs(dx)*doc.W + Math.abs(dy)*doc.H) * 0.5;
+      var gd = ctx.createLinearGradient(cx0 - dx*len, cy0 - dy*len, cx0 + dx*len, cy0 + dy*len);
+      var st = Math.min(1, LD.intensity);
+      gd.addColorStop(0, hex2rgba(LD.color || '#FFF6E2', 0.55 * st));
+      gd.addColorStop(0.45, hex2rgba(LD.color || '#FFF6E2', 0.06 * st));
+      gd.addColorStop(0.62, 'rgba(8,8,14,0)');
+      gd.addColorStop(1, 'rgba(8,8,14,' + (0.62 * st) + ')');
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle = gd;
+      ctx.fillRect(0, 0, doc.W, doc.H);
+      ctx.restore();
+    }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < ls.length; i++) {
@@ -3002,6 +3022,7 @@ else init();
       panel.appendChild(cut);
     } else if (sel.type === 'light') {
       panel.appendChild(row('القوة', slider(0.1, 2, 0.01, sel.intensity, function (v) { sel.intensity = v; })));
+      panel.appendChild(row('الاتجاه', slider(0, 360, 5, (sel.dir === undefined ? 315 : sel.dir), function (v) { sel.dir = v; })));
       panel.appendChild(row('الحجم', slider(doc.W*0.1, doc.W*1.2, 5, sel.r, function (v) { sel.r = v; })));
       panel.appendChild(row('اللون', swatches(['#FFD9A0', '#FFF6E2', '#9FD3FF', '#FF9E7A', '#FFFFFF'], function (c) { sel.color = c; }, sel.color)));
     }
@@ -3035,7 +3056,7 @@ else init();
   }
   function addLight() {
     var L = { id: uid('lt'), type: 'light', name: 'ضوء', x: doc.W*0.28, y: doc.H*0.22,
-      r: doc.W*0.55, color: '#FFD9A0', intensity: 0.9, visible: true };
+      r: doc.W*0.55, color: '#FFD9A0', intensity: 0.9, dir: 315, visible: true };
     doc.lights.push(L); sel = L; render(true); refreshPanel();
   }
   function addAdjust() {
