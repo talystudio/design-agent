@@ -1861,6 +1861,7 @@ function drawOne(ctx, W, H, spec, k){
     var prod = spec.product;
     var layout = spec.layout || 'center';
 
+    var skipFooter = false;
     if (layout === 'ref') {
       /* تخطيط من مرجع: مساحة الموضوع، القص، التراكب، وسطح بيتقف عليه */
       var rd = spec.reading || {};
@@ -1993,6 +1994,7 @@ function drawOne(ctx, W, H, spec, k){
       /* شريط لون على ناحية الكادر: عنصر مش نص ومش صورة، النص جوّاه على الهامش،
          والمنتج بيعدي حد الشريط — ففيه عمق */
       var bandW = W * 0.46, bandX = W - bandW;
+      skipFooter = true;
       var baseY9 = footerTop - W*0.02;
       drawFloorPlane(ctx, W, H, pal, baseY9);
       ctx.save(); ctx.fillStyle = pal.accent; ctx.fillRect(bandX, 0, bandW, H); ctx.restore();
@@ -2016,8 +2018,8 @@ function drawOne(ctx, W, H, spec, k){
 
     } else if (layout === 'card') {
       /* كارت لون في الركن، النص جوّاه محاذي للهامش، والمنتج طالع من فوق حد الكارت */
-      var cardW = W*0.74, cardH = H*0.36;
-      var cardX = pad*0.55, cardY = H - cardH - H*0.115;
+      var cardW = W*0.86, cardH = H*0.40;
+      var cardX = pad*0.45, cardY = H - cardH - H*0.105;
       var baseY10 = cardY + W*0.055;
       drawFloorPlane(ctx, W, H, pal, baseY10);
       ctx.save(); ctx.fillStyle = pal.accent; ctx.fillRect(cardX, cardY, cardW, cardH); ctx.restore();
@@ -2030,11 +2032,11 @@ function drawOne(ctx, W, H, spec, k){
 
       var palC = {}; for (var kC in pal) palC[kC] = pal[kC];
       palC.ink = pal.onAccent; palC.accent = pal.onAccent; palC.soft = _rgba(pal.onAccent, 0.92);
-      var tTop10 = cardY + W*0.075, edgeC = cardX + cardW - pad*0.5, textW10 = cardW - pad*0.9;
+      var tTop10 = cardY + W*0.070, edgeC = cardX + cardW - pad*0.45, textW10 = cardW - pad*0.95;
       var bp10 = copy.badge ? pill(ctx, copy.badge, edgeC, tTop10, { size: Math.round(W*0.026*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
       var hTop10 = tTop10 + bp10.h + (bp10.h ? W*0.020 : 0);
-      var hb10 = headlineBlock(ctx, W, palC, copy, hTop10, textW10, cardY + cardH - hTop10 - W*0.05, 2,
-                               Math.round(W*0.082*k), Math.round(W*0.046), HEADF, false, edgeC);
+      var hb10 = headlineBlock(ctx, W, palC, copy, hTop10, textW10, cardY + cardH - hTop10 - W*0.045, 2,
+                               Math.round(W*0.074*k), Math.round(W*0.042), HEADF, false, edgeC);
       drawSub(ctx, W, palC, copy, hb10.bottom, textW10, cardY + cardH - hb10.bottom - W*0.03, pad, false, edgeC);
 
     } else if (layout === 'split') {
@@ -2097,7 +2099,7 @@ function drawOne(ctx, W, H, spec, k){
       productBox = placeBox({ x:(W-dw)/2, y: baseY7 - dh, w: dw, h: dh });
       compositeProduct(ctx, prod, W, H, productBox, pal);
     }
-    drawFooter(ctx, W, H, pal, brand, pad, copy);
+    if (!skipFooter) drawFooter(ctx, W, H, pal, brand, pad, copy);
 
   } else {
     ctx.save();
