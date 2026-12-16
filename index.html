@@ -147,7 +147,7 @@ body.raw canvas#preview{width:1080px;border-radius:0;border:0}
         <img id="refThumb" class="hidden" alt="">
         <span>تصميم مرجعي <b>(اختياري)</b></span>
       </label>
-      <input type="file" id="refFile" accept="image/*" class="vh">
+      <input type="file" id="refFile" accept="image/*" class="vh" multiple>
       <div class="chips" id="sizeChips" style="margin:0"></div>
     </div>
     <div class="status" id="refReading" style="display:none"></div>
@@ -2415,6 +2415,7 @@ function build(briefText, opts){
 
     if (qdebug) notes.push('matte: ' + JSON.stringify({ok:matteInfo && matteInfo.ok, ratio:matteInfo && +matteInfo.ratio.toFixed(2), fills:matteInfo && +matteInfo.fills.toFixed(2), edges:matteInfo && matteInfo.edges}));
     if (spec.reading) notes.push('المرجع: ' + readingLines(spec.reading, spec.rebuild).join(' · '));
+    if (state.refCount > 1) notes.push('المراجع: ' + state.refCount + ' — التركيب من الأول والباقي اتقرا ومش داخل التركيب');
     else if (spec.portrait) notes.push('تخطيط: صورة رأسية مالية الكادر، العنوان تحت والسطر التحتاني تحته');
     else if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج في ناحية ونص في ناحية', low:'منتج فوق ونص تحت'})[layout]);
     if (mode === 'gallery') notes.push('تخطيط: ' + products.length + ' مراجع في التصميم');
@@ -2529,18 +2530,34 @@ function init(){
 
   // تصميم مرجعي: بيقرا التركيب بس
   $('#refFile').addEventListener('change', function(ev){
-    var f = (ev.target.files || [])[0];
-    if (!f) return;
-    var url = URL.createObjectURL(f);
-    loadImage(url).then(function(im){
-      state.refCanvas = photoToCanvas(im);
-      state.reading = E.analyzeReference(state.refCanvas);
-      $('#refThumb').src = url; $('#refThumb').classList.remove('hidden');
-      var box = $('#refReading');
-      box.style.display = 'block';
-      box.textContent = 'قراءة المرجع:\n' + readingLines(state.reading).join('\n');
-      status('المرجع اتقرا. اضغط «اعمل التصميم».', 'ok');
-    }).catch(function(){ status('مش قادر أقرا صورة المرجع، جرّب صورة تانية.', 'warn'); });
+    var files = [].slice.call(ev.target.files || []);
+    if (!files.length) return;
+    var left = files.length, results = [];
+    files.forEach(function(f, idx){
+      var url = URL.createObjectURL(f);
+      loadImage(url).then(function(im){
+        var c = photoToCanvas(im);
+        results[idx] = { url: url, reading: E.analyzeReference(c), canvas: c };
+      }).catch(function(){ results[idx] = null; }).then(function(){
+        if (--left) return;
+        var good = results.filter(Boolean);
+        if (!good.length) { status('مش قادر أقرا صورة المرجع، جرّب صورة تانية.', 'warn'); return; }
+        state.refCanvases = good.map(function(g){ return g.canvas; });
+        state.reading = good[0].reading;
+        state.refCount = good.length;
+        $('#refThumb').src = good[0].url; $('#refThumb').classList.remove('hidden');
+        var box = $('#refReading');
+        box.style.display = 'block';
+        var lines = ['قراءة المرجع' + (good.length > 1 ? ' (١ من ' + good.length + ')' : '') + ':'];
+        lines = lines.concat(readingLines(good[0].reading));
+        for (var i = 1; i < good.length; i++) {
+          lines.push('المرجع ' + (i + 1) + ' اتقرا كمان: ' + readingLines(good[i].reading).join(' · '));
+          lines.push('التركيب مبني على المرجع الأول؛ المرجع ' + (i + 1) + ' مش داخل التركيب.');
+        }
+        box.textContent = lines.join('\n');
+        status(good.length + ' مراجع اتقروا. اضغط «اعمل التصميم».', 'ok');
+      });
+    });
   });
 
   // مفتاح Groq
