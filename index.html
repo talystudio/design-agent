@@ -2059,23 +2059,12 @@ function drawOne(ctx, W, H, spec, k){
 
     var footerTop3 = H - H*0.175;
     var pctInHead = copy.pct && normalize(copy.headline || '').indexOf(String(copy.pct)) !== -1;
-    if (copy.pct && !pctInHead) {
-      var big = String(copy.pct) + '%';
-      var bs = Math.round(W*0.26*k);
-      ctx.font = '700 ' + bs + 'px ' + HEADF + ', "CairoD", sans-serif';
-      var bw2 = ctx.measureText(big).width;
-      if (bw2 > W*0.9) bs = Math.round(bs * (W*0.9) / bw2);
-      ctx.save();
-      ctx.globalAlpha = 0.07;
-      text(ctx, big, W/2, H*0.845, { size: bs, weight:'700', family: HEADF, align:'center', color: pal.accent });
-      ctx.restore();
-    } else {
-      ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = pal.rule; ctx.lineWidth = Math.max(2, W*0.0028);
-      ctx.beginPath(); ctx.arc(W*0.5, H*0.52, W*0.40, Math.PI*1.02, Math.PI*1.98); ctx.stroke();
-      ctx.restore();
-    }
+    /* شال النمرة الشبحية الكبيرة: كانت بتترسم تاني تحت النص كزينة ٧٪ ألفا وبتتقري كغلطة */
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = pal.rule; ctx.lineWidth = Math.max(2, W*0.0028);
+    ctx.beginPath(); ctx.arc(W*0.5, H*0.52, W*0.40, Math.PI*1.02, Math.PI*1.98); ctx.stroke();
+    ctx.restore();
 
     var areaTop = pad + W*0.115;
     var availH = footerTop3 - areaTop - W*0.02;
