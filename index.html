@@ -2566,12 +2566,12 @@ else init();
 
   /* ---------- بناء المستند من التصميم المولّد ---------- */
   function buildDoc(spec, sizeKey) {
-    var S = (ENG() && ENG().SIZES) ? global.E.SIZES[sizeKey] : { w: 1080, h: 1350 };
+    var S = (ENG() && ENG().SIZES && ENG().SIZES[sizeKey]) ? ENG().SIZES[sizeKey] : { w: 1080, h: 1350 };
     var W = S.w, H = S.h;
     var plateSpec = Object.assign({}, spec, { plate: true, size: S });
     var plate = document.createElement('canvas');
     plate.width = W; plate.height = H;
-    if (global.E && ENG().renderDesign) ENG().renderDesign(plate, plateSpec);
+    if (ENG() && ENG().renderDesign) ENG().renderDesign(plate, plateSpec);
     var out = plateSpec.out || spec.out || {};
     var prod = spec.product;
     var layers = [];
