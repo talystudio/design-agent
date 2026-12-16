@@ -108,6 +108,7 @@ body.raw canvas#preview{width:1080px;border-radius:0;border:0}
 .ed-chip{white-space:nowrap;padding:7px 12px;border-radius:999px;border:1px solid #2a2e39;background:#141821;color:#cfd4e0;font-size:13px}
 .ed-chip.on{border-color:#e6c862;color:#fff;background:#241f10}
 .ed-tools{display:flex;gap:8px;padding:0 12px 6px;flex:0 0 auto}
+.ed-range{flex:0 0 96px;height:34px;accent-color:#e6c862;background:transparent}
 .ed-tool{flex:1;padding:9px 4px;border-radius:12px;border:1px solid #2a2e39;background:#161922;color:#eceef4;font-size:13px}
 .ed-panel{position:absolute;left:0;right:0;bottom:0;padding:12px 12px calc(14px + env(safe-area-inset-bottom));background:rgba(12,13,18,.97);border-top:1px solid #2a2e39;border-radius:18px 18px 0 0;max-height:46vh;overflow-y:auto;box-shadow:0 -12px 40px rgba(0,0,0,.55)}
 .ed-title{font-weight:700;margin-bottom:6px;font-size:14px;color:#e6c862}
@@ -1731,6 +1732,45 @@ function textBand(ctx, W, H, pal, top, bottom){
 }
 
 var PLATE_MODE = false;
+
+/* ---------- بورتريه: الصورة تملأ الكادر، من غير تفريغ ولا أرضية ---------- */
+function drawPortrait(ctx, W, H, spec, pal, brand, copy, pad, k){
+  var src = spec.productSource;
+  var iw = src.width || src.naturalWidth, ih = src.height || src.naturalHeight;
+  var sc = Math.max(W/iw, H/ih);
+  var dw = iw*sc, dh = ih*sc;
+  ctx.drawImage(src, (W-dw)/2, (H-dh)/2, dw, dh);
+  var gt = ctx.createLinearGradient(0, 0, 0, H*0.42);
+  gt.addColorStop(0, 'rgba(6,6,10,0.72)'); gt.addColorStop(1, 'rgba(6,6,10,0)');
+  ctx.fillStyle = gt; ctx.fillRect(0, 0, W, H*0.42);
+  var gb = ctx.createLinearGradient(0, H*0.40, 0, H);
+  gb.addColorStop(0, 'rgba(6,6,10,0)'); gb.addColorStop(0.55, 'rgba(6,6,10,0.52)'); gb.addColorStop(1, 'rgba(6,6,10,0.88)');
+  ctx.fillStyle = gb; ctx.fillRect(0, H*0.40, W, H*0.60);
+  addGrain(ctx, W, H, 10);
+  var ink = '#FFFBF2';
+  if (PLATE_MODE) {
+    spec.out = { portrait: true, pad: pad, W: W, H: H, pal: pal,
+      copy: { headline: copy.headline || '', sub: copy.sub || '' }, cta: copy.cta || brand.cta || '' };
+    return;
+  }
+  var ph = Object.assign({}, pal, { ink: ink, accent: ink, soft: 'rgba(255,251,242,0.94)' });
+  var maxW = W - pad*2;
+  var startY = H*0.60;
+  var hb = headlineBlock(ctx, W, ph, copy, startY, maxW, H*0.24, 2, Math.round(W*0.088*k), Math.round(W*0.050), HEADF, false, W - pad);
+  var subTop = hb.bottom + Math.round(W*0.026);
+  drawSub(ctx, W, ph, copy, subTop, maxW, H - pad - subTop, pad, false);
+  drawFooter(ctx, W, H, ph, brand, pad, copy, { soft: true });
+  spec.out = {
+    portrait: true, pad: pad, W: W, H: H,
+    head: { rect: { x: pad, y: startY, w: maxW, h: Math.max(W*0.10, hb.bottom - startY) },
+            size: hb.size || Math.round(W*0.088), bottom: hb.bottom, right: W - pad, maxW: maxW, ink: ink, accent: ink },
+    sub: { y: subTop, size: Math.round(W*0.032), right: W - pad, maxW: maxW },
+    pal: { top: pal.top, bot: pal.bot, ink: ink, accent: ink, onAccent: '#0B0A12' },
+    cta: copy.cta || brand.cta || '',
+    copy: { headline: copy.headline || '', sub: copy.sub || '' }
+  };
+}
+
 function drawOne(ctx, W, H, spec, k){
   PLATE_MODE = !!spec.plate;
   LTR = spec.lang === 'en';
@@ -1745,6 +1785,11 @@ function drawOne(ctx, W, H, spec, k){
   var productBox = null;
 
   if (spec.products && spec.products.length > 1) return drawGallery(ctx, W, H, spec, k, pal, brand, copy, pad);
+
+  if (spec.portrait && spec.productSource) {
+    ctx.clearRect(0, 0, W, H);
+    return drawPortrait(ctx, W, H, spec, pal, brand, copy, pad, k);
+  }
 
   ctx.clearRect(0, 0, W, H);
   ctx.textBaseline = 'alphabetic';
@@ -2352,6 +2397,9 @@ function build(briefText, opts){
       mode: mode, seed: state.seed,
       brandObj: { name: parsed.name || '', phone: parsed.phone || '', cta: copy.cta || '' }
     };
+    /* صورة رأسية = بورتريه: تملأ الكادر من غير تفريغ */
+    var _ps = spec.productSource;
+    if (_ps && (_ps.height || _ps.naturalHeight) > (_ps.width || _ps.naturalWidth) * 1.02) spec.portrait = true;
 
     // مرجع: نقرا تركيب الصورة المرجعية ونبني عليه
     if (state.reading) {
@@ -2612,7 +2660,7 @@ else init();
     var out = plateSpec.out || spec.out || {};
     var prod = spec.product;
     var layers = [];
-    layers.push({ id: uid('im'), type: 'image', name: 'المنتج', img: prod,
+    if (!out.portrait) layers.push({ id: uid('im'), type: 'image', name: 'المنتج', img: prod,
       x: (out.box ? out.box.x + out.box.w/2 : W*0.5), y: (out.box ? out.box.y + out.box.h/2 : H*0.55),
       w: (out.box ? out.box.w : W*0.6), h: (out.box ? out.box.h : H*0.5),
       rot: 0, opacity: 1, visible: true, shadow: true });
@@ -3035,7 +3083,7 @@ else init();
   }
 
   /* ---------- التنعيم (ريتوش) ---------- */
-  var retouchCanvas = null, brushOn = false, brushing = false, lastPt = null;
+  var retouchCanvas = null, brushOn = false, brushing = false, lastPt = null, brushStrength = 0.62;
   function ensureRetouch(){
     if (retouchCanvas) return;
     retouchCanvas = document.createElement('canvas');
@@ -3069,9 +3117,9 @@ else init();
     var sD = sg.getImageData(0, 0, w, h), bD = bg2.getImageData(0, 0, w, h);
     var out = bg2.createImageData(w, h);
     for (var k = 0; k < sD.data.length; k += 4) {
-      out.data[k]   = Math.max(0, Math.min(255, bD.data[k]   + 0.38 * (sD.data[k]   - bD.data[k])));
-      out.data[k+1] = Math.max(0, Math.min(255, bD.data[k+1] + 0.38 * (sD.data[k+1] - bD.data[k+1])));
-      out.data[k+2] = Math.max(0, Math.min(255, bD.data[k+2] + 0.38 * (sD.data[k+2] - bD.data[k+2])));
+      out.data[k]   = Math.max(0, Math.min(255, bD.data[k]   + (1 - brushStrength) * (sD.data[k]   - bD.data[k])));
+      out.data[k+1] = Math.max(0, Math.min(255, bD.data[k+1] + (1 - brushStrength) * (sD.data[k+1] - bD.data[k+1])));
+      out.data[k+2] = Math.max(0, Math.min(255, bD.data[k+2] + (1 - brushStrength) * (sD.data[k+2] - bD.data[k+2])));
       out.data[k+3] = 255;
     }
     var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
@@ -3163,6 +3211,11 @@ else init();
     var t3 = el('button', 'ed-tool', '+ تعديل'); t3.onclick = addAdjust;
     var t4 = el('button', 'ed-tool', 'تنعيم'); t4.id = 'brushBtn'; t4.onclick = toggleBrush;
     toolRow.appendChild(t1); toolRow.appendChild(t2); toolRow.appendChild(t3); toolRow.appendChild(t4);
+    var sw = document.createElement('input');
+    sw.type = 'range'; sw.min = '10'; sw.max = '95'; sw.value = '62'; sw.id = 'brushStrength';
+    sw.className = 'ed-range'; sw.title = 'قوة التنعيم';
+    sw.oninput = function () { brushStrength = parseInt(sw.value, 10) / 100; };
+    toolRow.appendChild(sw);
     panel = el('div', 'ed-panel');
 
     overlay.appendChild(bar); overlay.appendChild(stage); overlay.appendChild(chipRow);
