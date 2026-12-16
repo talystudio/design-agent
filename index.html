@@ -1744,7 +1744,7 @@ function drawPortrait(ctx, W, H, spec, pal, brand, copy, pad, k){
   gt.addColorStop(0, 'rgba(6,6,10,0.72)'); gt.addColorStop(1, 'rgba(6,6,10,0)');
   ctx.fillStyle = gt; ctx.fillRect(0, 0, W, H*0.42);
   var gb = ctx.createLinearGradient(0, H*0.40, 0, H);
-  gb.addColorStop(0, 'rgba(6,6,10,0)'); gb.addColorStop(0.55, 'rgba(6,6,10,0.52)'); gb.addColorStop(1, 'rgba(6,6,10,0.88)');
+  gb.addColorStop(0, 'rgba(6,6,10,0)'); gb.addColorStop(0.45, 'rgba(6,6,10,0.66)'); gb.addColorStop(1, 'rgba(6,6,10,0.93)');
   ctx.fillStyle = gb; ctx.fillRect(0, H*0.40, W, H*0.60);
   addGrain(ctx, W, H, 10);
   var ink = '#FFFBF2';
@@ -3099,7 +3099,7 @@ else init();
     ensureRetouch();
     var rc = retouchCanvas.getContext('2d');
     var rad = doc.W * 0.075;
-    var br = Math.max(2, Math.round(doc.W * 0.018));
+    var br = Math.max(2, Math.round(doc.W * 0.011));
     var x0 = Math.max(0, Math.round(px - rad)), y0 = Math.max(0, Math.round(py - rad));
     var w = Math.min(doc.W - x0, Math.round(rad * 2)), h = Math.min(doc.H - y0, Math.round(rad * 2));
     if (w < 2 || h < 2) return;
@@ -3122,9 +3122,19 @@ else init();
     var sD = sg.getImageData(0, 0, w, h), bD = bg2.getImageData(0, 0, w, h);
     var out = bg2.createImageData(w, h);
     for (var k = 0; k < sD.data.length; k += 4) {
-      out.data[k]   = Math.max(0, Math.min(255, bD.data[k]   + (1 - brushStrength) * (sD.data[k]   - bD.data[k])));
-      out.data[k+1] = Math.max(0, Math.min(255, bD.data[k+1] + (1 - brushStrength) * (sD.data[k+1] - bD.data[k+1])));
-      out.data[k+2] = Math.max(0, Math.min(255, bD.data[k+2] + (1 - brushStrength) * (sD.data[k+2] - bD.data[k+2])));
+      /* حماية التفاصيل: كل مكان فيه فرق كبير عن الناعم (رموش، حواجب، شفايف، شعر) يفضل زي ما هو */
+      var d0 = Math.abs(sD.data[k] - bD.data[k]);
+      var d1 = Math.abs(sD.data[k+1] - bD.data[k+1]);
+      var d2 = Math.abs(sD.data[k+2] - bD.data[k+2]);
+      var det = Math.max(d0, Math.max(d1, d2));
+      var keepF = 1 - Math.min(1, det / 22);
+      keepF = keepF * keepF;
+      var t0 = bD.data[k]   + (1 - brushStrength) * (sD.data[k]   - bD.data[k]);
+      var t1 = bD.data[k+1] + (1 - brushStrength) * (sD.data[k+1] - bD.data[k+1]);
+      var t2 = bD.data[k+2] + (1 - brushStrength) * (sD.data[k+2] - bD.data[k+2]);
+      out.data[k]   = Math.max(0, Math.min(255, sD.data[k]   + keepF * (t0 - sD.data[k])));
+      out.data[k+1] = Math.max(0, Math.min(255, sD.data[k+1] + keepF * (t1 - sD.data[k+1])));
+      out.data[k+2] = Math.max(0, Math.min(255, sD.data[k+2] + keepF * (t2 - sD.data[k+2])));
       out.data[k+3] = 255;
     }
     var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
