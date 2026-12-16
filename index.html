@@ -1993,7 +1993,7 @@ function drawOne(ctx, W, H, spec, k){
     } else if (layout === 'band') {
       /* شريط لون على ناحية الكادر: عنصر مش نص ومش صورة، النص جوّاه على الهامش،
          والمنتج بيعدي حد الشريط — ففيه عمق */
-      var bandW = W * 0.46, bandX = W - bandW;
+      var bandW = W * 0.48, bandX = W - bandW;
       skipFooter = true;
       var baseY9 = footerTop - W*0.02;
       drawFloorPlane(ctx, W, H, pal, baseY9);
@@ -2010,11 +2010,22 @@ function drawOne(ctx, W, H, spec, k){
       var palB = {}; for (var kB in pal) palB[kB] = pal[kB];
       palB.ink = pal.onAccent; palB.accent = pal.onAccent; palB.soft = _rgba(pal.onAccent, 0.92);
       var edgeB = W - pad*0.75, textW9 = bandW - pad*1.1;
-      var bp9 = copy.badge ? pill(ctx, copy.badge, edgeB, pad + W*0.095, { size: Math.round(W*0.028*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
-      var top9 = pad + W*0.095 + bp9.h + (bp9.h ? W*0.026 : 0);
-      var hb9 = headlineBlock(ctx, W, palB, copy, top9, textW9, H*0.42, 3,
-                              Math.round(W*0.090*k), Math.round(W*0.050), HEADF, false, edgeB);
-      drawSub(ctx, W, palB, copy, hb9.bottom, textW9, footerTop - hb9.bottom, pad, false, edgeB);
+      /* النص بيكبر ليملا الشريط، والبلوك بيتوسّط رأسياً فالفراغ الميت يختفي */
+      var probeSize9 = Math.round(W*0.104*k);
+      ctx.font = '700 ' + probeSize9 + 'px ' + HEADF + ', "CairoD", sans-serif';
+      var probeL9 = wrap(ctx, copy.headline, textW9, 0);
+      var probeH9 = Math.min(probeL9.length, 3) * probeSize9 * 0.98 + probeSize9 * 0.26;
+      var badgeH9 = copy.badge ? W*0.026*2.15 + W*0.028 : 0;
+      var subEst9 = copy.sub ? W*0.082 : 0;
+      var blockH9 = probeH9 + badgeH9 + subEst9;
+      var startY9 = Math.max(pad + W*0.06, (H - blockH9) * 0.44);
+      var bp9 = copy.badge ? pill(ctx, copy.badge, edgeB, startY9, { size: Math.round(W*0.026*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
+      var top9 = startY9 + bp9.h + (bp9.h ? W*0.028 : 0);
+      var hb9 = headlineBlock(ctx, W, palB, copy, top9, textW9, H*0.44, 3,
+                              probeSize9, Math.round(W*0.055), HEADF, false, edgeB);
+      var subB9 = drawSub(ctx, W, palB, copy, hb9.bottom, textW9, footerTop - hb9.bottom, pad, false, edgeB);
+      ctx.save(); ctx.fillStyle = _rgba(pal.onAccent, 0.55);
+      ctx.fillRect(edgeB - W*0.16, subB9 + W*0.035, W*0.16, Math.max(2, W*0.0035)); ctx.restore();
 
     } else if (layout === 'card') {
       /* كارت لون في الركن، النص جوّاه محاذي للهامش، والمنتج طالع من فوق حد الكارت */
@@ -2032,12 +2043,22 @@ function drawOne(ctx, W, H, spec, k){
 
       var palC = {}; for (var kC in pal) palC[kC] = pal[kC];
       palC.ink = pal.onAccent; palC.accent = pal.onAccent; palC.soft = _rgba(pal.onAccent, 0.92);
-      var tTop10 = cardY + W*0.070, edgeC = cardX + cardW - pad*0.45, textW10 = cardW - pad*0.95;
-      var bp10 = copy.badge ? pill(ctx, copy.badge, edgeC, tTop10, { size: Math.round(W*0.026*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
+      var edgeC = cardX + cardW - pad*0.45, textW10 = cardW - pad*0.95;
+      /* النص بيتقاس ويتحط من تحت بمسافة محترمة، مش لازق في حد الكارت */
+      var probeSize10 = Math.round(W*0.080*k);
+      ctx.font = '700 ' + probeSize10 + 'px ' + HEADF + ', "CairoD", sans-serif';
+      var probeL10 = wrap(ctx, copy.headline, textW10, 0);
+      var probeH10 = Math.min(probeL10.length, 2) * probeSize10 * 0.98 + probeSize10 * 0.26;
+      var badgeH10 = copy.badge ? W*0.024*2.15 + W*0.020 : 0;
+      var subEst10 = copy.sub ? W*0.076 : 0;
+      var blockH10 = probeH10 + badgeH10 + subEst10;
+      var bottomPad10 = W*0.085;
+      var tTop10 = Math.max(cardY + W*0.045, cardY + cardH - bottomPad10 - blockH10);
+      var bp10 = copy.badge ? pill(ctx, copy.badge, edgeC, tTop10, { size: Math.round(W*0.024*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
       var hTop10 = tTop10 + bp10.h + (bp10.h ? W*0.020 : 0);
-      var hb10 = headlineBlock(ctx, W, palC, copy, hTop10, textW10, cardY + cardH - hTop10 - W*0.045, 2,
-                               Math.round(W*0.074*k), Math.round(W*0.042), HEADF, false, edgeC);
-      drawSub(ctx, W, palC, copy, hb10.bottom, textW10, cardY + cardH - hb10.bottom - W*0.03, pad, false, edgeC);
+      var hb10 = headlineBlock(ctx, W, palC, copy, hTop10, textW10, cardY + cardH - bottomPad10 - hTop10, 2,
+                               probeSize10, Math.round(W*0.044), HEADF, false, edgeC);
+      drawSub(ctx, W, palC, copy, hb10.bottom, textW10, cardY + cardH - bottomPad10 - hb10.bottom, pad, false, edgeC);
 
     } else if (layout === 'split') {
       /* المنتج على الشمال، والنص في عمود على اليمين */
