@@ -113,11 +113,17 @@ body.raw canvas#preview{width:1080px;border-radius:0;border:0}
     <div class="row">
       <label class="attach" for="photo">
         <img id="photoThumb" class="hidden" alt="">
-        <span>صور المرجع <b id="photoName">(اختياري)</b></span>
+        <span>صور المنتج <b id="photoName">(اختياري)</b></span>
       </label>
       <input type="file" id="photo" accept="image/*" multiple class="vh">
+      <label class="attach" for="refFile">
+        <img id="refThumb" class="hidden" alt="">
+        <span>تصميم مرجعي <b>(اختياري)</b></span>
+      </label>
+      <input type="file" id="refFile" accept="image/*" class="vh">
       <div class="chips" id="sizeChips" style="margin:0"></div>
     </div>
+    <div class="status" id="refReading" style="display:none"></div>
     <button class="primary" id="go">اعمل التصميم</button>
   </section>
 
@@ -896,6 +902,16 @@ function tintProduct(prod, pal){
   c.width = prod.width; c.height = prod.height;
   var x = c.getContext('2d');
   x.drawImage(prod, 0, 0);
+  // تنظيف الهالة: أي ألفا ضعيفة من التفريغ بتتشال عشان متبانش على خلفية غامقة
+  try {
+    var id = x.getImageData(0, 0, c.width, c.height), dd = id.data;
+    for (var i2 = 3; i2 < dd.length; i2 += 4){
+      var a2 = dd[i2] / 255;
+      a2 = a2 < 0.30 ? 0 : Math.min(1, (a2 - 0.30) / 0.50);
+      dd[i2] = Math.round(a2 * 255);
+    }
+    x.putImageData(id, 0, 0);
+  } catch (e) { /* لو الكانفس ملوّث */ }
   x.globalCompositeOperation = 'source-atop';
   // الضوء جاي من الشمال: سخن على الشمال، بارد على اليمين
   var g = x.createLinearGradient(0, 0, c.width, 0);
@@ -1131,7 +1147,17 @@ function drawGallery(ctx, W, H, spec, k, pal, brand, copy, pad){
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 
-  if (spec.bgImage) {
+  if (spec.flatField) {
+    var fg = ctx.createLinearGradient(0, 0, 0, H);
+    fg.addColorStop(0, pal.top);
+    fg.addColorStop(1, pal.bot);
+    ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+    var vg2 = ctx.createRadialGradient(W*0.5, H*0.46, W*0.62, W*0.5, H*0.5, W*1.05);
+    vg2.addColorStop(0, 'rgba(0,0,0,0)');
+    vg2.addColorStop(1, 'rgba(0,0,0,0.26)');
+    ctx.fillStyle = vg2; ctx.fillRect(0, 0, W, H);
+    addGrain(ctx, W, H, 16);
+  } else if (spec.bgImage) {
     drawCoverBlur(ctx, spec.bgImage, W, H, 0.13, 9);
     ctx.fillStyle = pal.scrim + '0.20)';
     ctx.fillRect(0, 0, W, H);
@@ -1226,6 +1252,147 @@ function drawGallery(ctx, W, H, spec, k, pal, brand, copy, pad){
 }
 
 /* شريط تظليل خلف النص عشان الكلام ميقفش نصه على الحيطة ونصه على الأرضية */
+/* ================= قراءة المرجع ================= */
+function _rgb(hex){
+  var h = String(hex).replace('#','');
+  if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+}
+function _hex(r,g,b){
+  function c(v){ v = Math.max(0, Math.min(255, Math.round(v))); return (v<16?'0':'')+v.toString(16); }
+  return '#'+c(r)+c(g)+c(b);
+}
+function _rgba(hex, a){ var p=_rgb(hex); return 'rgba('+p[0]+','+p[1]+','+p[2]+','+a+')'; }
+function _rgbaPrefix(hex){ var p=_rgb(hex); return 'rgba('+p[0]+','+p[1]+','+p[2]+','; }
+function _mix(a2,b2,t){ var a=_rgb(a2), b=_rgb(b2); return _hex(a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t); }
+function _lumOf(hex){ var p=_rgb(hex); return (0.2126*p[0]+0.7152*p[1]+0.0722*p[2])/255; }
+function _satOf(hex){ var p=_rgb(hex), mx=Math.max(p[0],p[1],p[2]), mn=Math.min(p[0],p[1],p[2]); return (mx-mn)/255; }
+function _dist(a2,b2){ var a=_rgb(a2), b=_rgb(b2); return Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]); }
+
+/* بيقرا المرجع: مين المسيطر وفين، النص فين وكبير قد ايه، القص، الألوان، العمق */
+function analyzeReference(src){
+  var AW = 96, AH = 120;
+  var c = document.createElement('canvas'); c.width = AW; c.height = AH;
+  var x = c.getContext('2d');
+  x.drawImage(src, 0, 0, AW, AH);
+  var px = x.getImageData(0, 0, AW, AH).data;
+  var n = AW*AH, i;
+  var L = new Float32Array(n), S = new Float32Array(n);
+  for (i = 0; i < n; i++){
+    var r = px[i*4], g = px[i*4+1], b = px[i*4+2];
+    L[i] = (0.2126*r + 0.7152*g + 0.0722*b)/255;
+    S[i] = (Math.max(r,g,b) - Math.min(r,g,b))/255;
+  }
+  var edge = new Float32Array(n);
+  for (var y = 1; y < AH-1; y++) for (var xx = 1; xx < AW-1; xx++){
+    var k0 = y*AW+xx;
+    edge[k0] = Math.abs(L[k0]-L[k0-1]) + Math.abs(L[k0]-L[k0-AW]) +
+               Math.abs(L[k0]-L[k0+1]) + Math.abs(L[k0]-L[k0+AW]);
+  }
+  function bandStat(y0, y1){
+    var e = 0, cnt = 0, hi = 0, l = 0;
+    for (var yy = Math.floor(AH*y0); yy < Math.floor(AH*y1); yy++)
+      for (var x2 = 0; x2 < AW; x2++){ var k1 = yy*AW+x2; e += edge[k1]; l += L[k1]; cnt++; if (edge[k1] > 0.26) hi++; }
+    return { edge: e/cnt, hi: hi/cnt, lum: l/cnt };
+  }
+  var bT = bandStat(0, 0.30), bM = bandStat(0.32, 0.62), bB = bandStat(0.64, 1.0);
+  var order = [['top', bT], ['middle', bM], ['bottom', bB]].sort(function(p2,q2){ return q2[1].hi - p2[1].hi; });
+  var typeBand = order[0][0];
+  var typeZones = [bT, bM, bB];
+  var zones = [];
+  if (bT.hi > 0.30) zones.push('top');
+  if (bB.hi > 0.30) zones.push('bottom');
+  if (!zones.length) zones.push(typeBand);
+
+  // لون الخلفية = أكتر لون متكرر (بعد تجميع)
+  var buckets = {};
+  for (i = 0; i < n; i++){
+    var rr = Math.round(px[i*4]/24), gg = Math.round(px[i*4+1]/24), bb = Math.round(px[i*4+2]/24);
+    var key = rr+'_'+gg+'_'+bb;
+    if (!buckets[key]) buckets[key] = { c: 0, r: 0, g: 0, b: 0 };
+    var bk = buckets[key]; bk.c++; bk.r += px[i*4]; bk.g += px[i*4+1]; bk.b += px[i*4+2];
+  }
+  var list = [];
+  for (var kk in buckets){
+    var v = buckets[kk];
+    list.push({ share: v.c/n, hex: _hex(v.r/v.c, v.g/v.c, v.b/v.c) });
+  }
+  list.sort(function(p3,q3){ return q3.share - p3.share; });
+  var top = list.slice(0, 10);
+  var bg = top[0].hex;
+
+  // الأكسنت = أكتر لون مشبع وله وزن في الكادر
+  var accent = null, bestA = 0;
+  for (i = 0; i < top.length; i++){
+    var s2 = _satOf(top[i].hex), l2 = _lumOf(top[i].hex);
+    if (s2 < 0.22) continue;
+    var score = s2 * Math.sqrt(top[i].share) * (l2 > 0.15 && l2 < 0.95 ? 1 : 0.4);
+    if (score > bestA){ bestA = score; accent = top[i].hex; }
+  }
+  if (!accent) accent = _mix(bg, _lumOf(bg) > 0.5 ? '#000000' : '#ffffff', 0.45);
+
+  // الحبر = أعلى تباين مع الخلفية
+  var ink = null, bestC = -1;
+  for (i = 0; i < top.length; i++){
+    var d = _dist(top[i].hex, bg) * Math.sqrt(top[i].share);
+    if (d > bestC){ bestC = d; ink = top[i].hex; }
+  }
+  if (!ink) ink = _lumOf(bg) > 0.5 ? '#141414' : '#FFFFFF';
+  var darkBg = _lumOf(bg) < 0.48;
+
+  // الموضوع = الخلايا البعيدة عن لون الخلفية
+  var minX = AW, maxX = -1, minY = AH, maxY = -1, subj = 0, cx = 0, cy = 0;
+  for (var yy2 = 0; yy2 < AH; yy2++) for (var xx2 = 0; xx2 < AW; xx2++){
+    var k2 = yy2*AW+xx2;
+    var hx = _hex(px[k2*4], px[k2*4+1], px[k2*4+2]);
+    if (_dist(hx, bg) > 110){ subj++; cx += xx2; cy += yy2;
+      if (xx2 < minX) minX = xx2; if (xx2 > maxX) maxX = xx2;
+      if (yy2 < minY) minY = yy2; if (yy2 > maxY) maxY = yy2; }
+  }
+  var subjectShare = subj / n;
+  var cut = 'none';
+  if (maxX >= AW-2) cut = 'right';
+  else if (minX <= 1) cut = 'left';
+  else if (maxY >= AH-2) cut = 'bottom';
+  else if (minY <= 1) cut = 'top';
+  var subjectSide = (subj ? (cx/subj) < AW*0.5 ? 'left' : 'right' : 'center');
+  var subjectTop = subj ? minY/AH : 0.5, subjectBottom = subj ? maxY/AH : 0.9;
+
+  // هل النص فوق الموضوع؟
+  var overlap = false;
+  if (subj){
+    for (var yy3 = Math.floor(minY); yy3 <= Math.floor(maxY); yy3++)
+      for (var xx3 = Math.floor(minX); xx3 <= Math.floor(maxX); xx3++)
+        if (edge[yy3*AW+xx3] > 0.45) { overlap = true; yy3 = AH; break; }
+  }
+
+  var typeSize = typeZones[0].hi > 0.40 || typeZones[2].hi > 0.40 ? 'display' : 'small';
+  return {
+    typeBand: typeBand, typeZones: zones, typeSize: typeSize,
+    subjectShare: subjectShare, subjectSide: subjectSide, subjectCut: cut,
+    subjectTop: subjectTop, subjectBottom: subjectBottom,
+    overlap: overlap, bg: bg, accent: accent, ink: ink, darkBg: darkBg,
+    planeY: Math.min(0.82, Math.max(0.58, subjectBottom + 0.02)),
+    topColors: top.slice(0, 4)
+  };
+}
+
+function paletteFromRef(rd){
+  var bg = rd.bg, acc = rd.accent, ink = rd.ink, dark = rd.darkBg;
+  return {
+    top: _mix(bg, dark ? '#000000' : '#FFFFFF', 0.04),
+    bot: _mix(bg, '#000000', dark ? 0.42 : 0.20),
+    ink: ink,
+    soft: _rgba(ink, 0.76),
+    accent: acc,
+    onAccent: _lumOf(acc) > 0.58 ? _mix(bg, '#000000', 0.30) : '#FFFFFF',
+    rule: _rgba(acc, 0.55),
+    scrim: _rgbaPrefix(bg),
+    light: _rgbaPrefix(_mix(acc, '#FFFFFF', 0.55)),
+    dark: _rgbaPrefix(_mix(bg, '#000000', 0.72))
+  };
+}
+
 function textBand(ctx, W, H, pal, top, bottom){
   var g = ctx.createLinearGradient(0, top, 0, bottom);
   g.addColorStop(0, pal.scrim + '0)');
@@ -1241,7 +1408,7 @@ function drawOne(ctx, W, H, spec, k){
   CW = W;
   HEADF = LTR ? (spec.headFamily || FONTS.serif) : FONTS.amiri;
   BODYF = LTR ? FONTS.latin : BODYF;
-  var pal = PALETTES[spec.palette] || PALETTES.nightGold;
+  var pal = spec.palObj || PALETTES[spec.palette] || PALETTES.nightGold;
   var brand = spec.brandObj || { name:'', phone:'', cta:'' };
   var copy = spec.copy || {};
   var pad = Math.round(W * 0.072);
@@ -1309,7 +1476,28 @@ function drawOne(ctx, W, H, spec, k){
     var prod = spec.product;
     var layout = spec.layout || 'center';
 
-    if (layout === 'split') {
+    if (layout === 'ref') {
+      /* تخطيط من مرجع: نوع كبير فوق بلون الأكسنت، والمنتج على سطح تحت */
+      var rd = spec.reading || {};
+      var baseY8 = H * (rd.planeY || 0.72);
+      drawFloorPlane(ctx, W, H, pal, baseY8);
+      var maxH8 = baseY8 - (pad + H*0.30), maxW8 = W*0.70;
+      var sc8 = Math.min(maxW8 / prod.width, maxH8 / prod.height);
+      var dw8 = prod.width * sc8, dh8 = prod.height * sc8;
+      var side8 = (rd.subjectSide === 'left') ? -1 : 1;
+      var cx8 = W*0.5 + side8 * W*0.05;
+      var box8 = placeBox({ x: cx8 - dw8/2, y: baseY8 - dh8, w: dw8, h: dh8 });
+      compositeProduct(ctx, prod, W, H, box8, pal);
+      productBox = box8;
+
+      var palHead8 = {}; for (var kk8 in pal) palHead8[kk8] = pal[kk8];
+      palHead8.ink = pal.accent;
+      var hb8 = headlineBlock(ctx, W, palHead8, copy, pad + W*0.050, W - pad*2, H*0.26, 2,
+                              Math.round(W*0.140*k), Math.round(W*0.074), HEADF, false, W - pad);
+      drawSub(ctx, W, pal, copy, hb8.bottom, W - pad*2, baseY8 - hb8.bottom - W*0.06, pad, false);
+      drawFooter(ctx, W, H, pal, brand, pad, copy);
+
+    } else if (layout === 'split') {
       /* المنتج على الشمال، والنص في عمود على اليمين */
       var colLeft = W*0.50;
       var textW = (W - pad) - colLeft;
@@ -1460,6 +1648,7 @@ global.DesignEngine = {
   SIZES: SIZES, BRANDS: BRANDS, PALETTES: PALETTES, FONTS: FONTS,
   parseBrief: parseBrief, localCopy: localCopy, pickScene: pickScene,
   renderDesign: renderDesign, autoMatte: autoMatte, drawProceduralScene: drawProceduralScene,
+  analyzeReference: analyzeReference, paletteFromRef: paletteFromRef,
   fitText: fitText, setText: setText
 };
 })(window);
@@ -1480,6 +1669,8 @@ var state = {
   photo: null,          // HTMLImageElement (أول صورة)
   photoCanvas: null,
   photoCanvases: [],    // كل المراجع
+  refCanvas: null,      // صورة مرجعية بنقرا منها التركيب
+  reading: null,        // قراءة المرجع
   key: localStorage.getItem('ga_groq_key') || '',
   seed: Math.floor(Math.random()*99999),
   lastSpec: null,
@@ -1643,7 +1834,11 @@ function build(briefText, opts){
   var size = E.SIZES[sizeKey];
 
   status('بقرا البريف…');
-  if (window.__bgPending) { window.__bgPending.then(function(){ run2(); }); return; }
+  if (window.__bgPending || window.__refPending) {
+    Promise.all([window.__bgPending || Promise.resolve(), window.__refPending || Promise.resolve()])
+      .then(function(){ run2(); });
+    return;
+  }
   run2();
 
   function run2(){
@@ -1712,13 +1907,21 @@ function build(briefText, opts){
       brandObj: { name: parsed.name || '', phone: parsed.phone || '', cta: copy.cta || '' }
     };
 
+    // مرجع: نقرا تركيب الصورة المرجعية ونبني عليه
+    if (state.reading) {
+      spec.flatField = true;
+      spec.palObj = E.paletteFromRef(state.reading);
+      spec.reading = state.reading;
+      if (mode === 'hero') { spec.layout = 'ref'; }
+    }
     status('برسم…');
     return fontsReady().then(function(){
     E.renderDesign($('#preview'), spec);
     state.lastSpec = spec;
 
     if (qdebug) notes.push('matte: ' + JSON.stringify({ok:matteInfo && matteInfo.ok, ratio:matteInfo && +matteInfo.ratio.toFixed(2), fills:matteInfo && +matteInfo.fills.toFixed(2), edges:matteInfo && matteInfo.edges}));
-    if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج في ناحية ونص في ناحية', low:'منتج فوق ونص تحت'})[layout]);
+    if (spec.reading) notes.push('المرجع: ' + readingLines(spec.reading).join(' · '));
+    else if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج في ناحية ونص في ناحية', low:'منتج فوق ونص تحت'})[layout]);
     if (mode === 'gallery') notes.push('تخطيط: ' + products.length + ' مراجع في التصميم');
     if (parsed.lang === 'en') notes.push('البريف إنجليزي — الخط والاتجاه إنجليزي');
     if (spec.layoutOk === false) notes.push('التخطيط مخرجش جوه الهامش الآمن — قللت المقاسات وحاولت تاني');
@@ -1737,6 +1940,23 @@ function build(briefText, opts){
     setBusy(false);
   });
   }
+}
+
+/* ---------- قراءة المرجع بالكلام ---------- */
+function readingLines(rd){
+  if (!rd) return [];
+  var band = { top:'فوق', middle:'في النص', bottom:'تحت' }[rd.typeBand] || 'فوق';
+  var share = Math.round(rd.subjectShare * 100);
+  var cutTxt = { right:'مقطوع من اليمين', left:'مقطوع من الشمال', bottom:'مقطوع من تحت', top:'مقطوع من فوق', none:'كامل جوه الكادر' }[rd.subjectCut] || '';
+  var sizeTxt = rd.typeSize === 'display' ? 'كبير جدًا' : 'متوسط';
+  return [
+    'الموضوع بيملا ' + share + '٪ من الكادر',
+    'النص ' + band + ' وحجمه ' + sizeTxt,
+    'الصورة ' + cutTxt,
+    'اللون الشغال ' + rd.accent + ' على ' + rd.bg,
+    rd.overlap ? 'النص راكب على الصورة' : 'النص بره الصورة',
+    'العمق: الموضوع قدام، وتحته سطح'
+  ];
 }
 
 /* ---------- التنزيل ---------- */
@@ -1786,6 +2006,22 @@ function init(){
     });
   });
 
+  // تصميم مرجعي: بيقرا التركيب بس
+  $('#refFile').addEventListener('change', function(ev){
+    var f = (ev.target.files || [])[0];
+    if (!f) return;
+    var url = URL.createObjectURL(f);
+    loadImage(url).then(function(im){
+      state.refCanvas = photoToCanvas(im);
+      state.reading = E.analyzeReference(state.refCanvas);
+      $('#refThumb').src = url; $('#refThumb').classList.remove('hidden');
+      var box = $('#refReading');
+      box.style.display = 'block';
+      box.textContent = 'قراءة المرجع:\n' + readingLines(state.reading).join('\n');
+      status('المرجع اتقرا. اضغط «اعمل التصميم».', 'ok');
+    }).catch(function(){ status('مش قادر أقرا صورة المرجع، جرّب صورة تانية.', 'warn'); });
+  });
+
   // مفتاح Groq
   var ki = $('#key');
   ki.value = state.key ? '••••••' + state.key.slice(-4) : '';
@@ -1811,6 +2047,13 @@ function init(){
   if (q.get('size')) state.size = q.get('size');
   if (q.get('seed')) state.seed = parseInt(q.get('seed'), 10) || 1;
   buildChips();
+  if (q.get('ref')) {
+    window.__refPending = loadImage(q.get('ref')).then(function(im){
+      state.refCanvas = photoToCanvas(im);
+      state.reading = E.analyzeReference(state.refCanvas);
+      return state.reading;
+    }).catch(function(){ state.reading = null; });
+  }
   if (q.get('bgimg')) {
     window.__bgPending = loadImage(q.get('bgimg')).then(function(im){ window.__bgOverride = im; }).catch(function(){});
   }
