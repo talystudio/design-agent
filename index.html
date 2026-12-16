@@ -3134,13 +3134,16 @@ else init();
   var retouchCanvas = null, brushOn = false, brushing = false, lastPt = null, brushStrength = 0.62;
   var brushMode = null, flatBase = null, cloneSrc = null, cloneAnchor = null, hintEl = null;
   function ensureRetouch(){
+    /* بعد تراجع، الطبقة بترجع بنسخة كانفس تانية — لازم نتبنى كانفس الطبقة اللي موجودة فعلاً،
+       وإلا الرسم بيروح على كانفس قديم مش في المستند */
+    var found = null;
+    for (var i = 0; i < doc.layers.length; i++) if (doc.layers[i].type === 'retouch') found = doc.layers[i];
+    if (found && found.canvas) { retouchCanvas = found.canvas; return; }
     if (!retouchCanvas) {
       retouchCanvas = document.createElement('canvas');
       retouchCanvas.width = doc.W; retouchCanvas.height = doc.H;
     }
-    var has = false;
-    for (var i = 0; i < doc.layers.length; i++) if (doc.layers[i].type === 'retouch') has = true;
-    if (!has) doc.layers.push({ id: uid('rt'), type: 'retouch', name: 'ريتوش', canvas: retouchCanvas, visible: true });
+    doc.layers.push({ id: uid('rt'), type: 'retouch', name: 'ريتوش', canvas: retouchCanvas, visible: true });
   }
   function brushAt(px, py){
     ensureRetouch();
