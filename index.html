@@ -3045,36 +3045,46 @@ else init();
   function brushAt(px, py){
     ensureRetouch();
     var rc = retouchCanvas.getContext('2d');
-    var rad = doc.W * 0.06;
-    /* ناخد اللي تحت الفرشاة، ننعّمه، ونرسمه بماسك ناعم */
-    var src = document.createElement('canvas');
-    src.width = doc.W; src.height = doc.H;
-    var sg = src.getContext('2d');
+    var rad = doc.W * 0.075;
+    var br = Math.max(2, Math.round(doc.W * 0.018));
+    var x0 = Math.max(0, Math.round(px - rad)), y0 = Math.max(0, Math.round(py - rad));
+    var w = Math.min(doc.W - x0, Math.round(rad * 2)), h = Math.min(doc.H - y0, Math.round(rad * 2));
+    if (w < 2 || h < 2) return;
+    /* اللي تحت الفرشاة */
+    var srcC = document.createElement('canvas'); srcC.width = w; srcC.height = h;
+    var sg = srcC.getContext('2d');
+    sg.translate(-x0, -y0);
     if (doc.plate) sg.drawImage(doc.plate, 0, 0);
     for (var i = 0; i < doc.layers.length; i++) {
       var L = doc.layers[i];
-      if (L.type === 'retouch' || L.visible === false) continue;
-      if (L.type === 'image') { sg.save(); sg.translate(L.x, L.y); if (L.rot) sg.rotate(L.rot); sg.drawImage(L.img, -L.w/2, -L.h/2, L.w, L.h); sg.restore(); }
+      if (L.type !== 'image' || L.visible === false) continue;
+      sg.save(); sg.translate(L.x, L.y); if (L.rot) sg.rotate(L.rot);
+      sg.drawImage(L.img, -L.w/2, -L.h/2, L.w, L.h); sg.restore();
     }
-    var blur = document.createElement('canvas');
-    blur.width = doc.W; blur.height = doc.H;
-    var bg2 = blur.getContext('2d');
-    bg2.filter = 'blur(' + Math.round(doc.W*0.006) + 'px) saturate(0.96)';
-    bg2.drawImage(src, 0, 0);
-    rc.save();
-    rc.beginPath(); rc.arc(px, py, rad, 0, Math.PI*2); rc.clip();
-    rc.globalAlpha = 0.85;
-    rc.drawImage(blur, 0, 0);
-    rc.restore();
-    /* ناعم على الحواف */
-    rc.save();
-    var g = rc.createRadialGradient(px, py, rad*0.55, px, py, rad);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,1)');
-    rc.globalCompositeOperation = 'destination-out';
-    rc.fillStyle = g;
-    rc.beginPath(); rc.arc(px, py, rad, 0, Math.PI*2); rc.fill();
-    rc.restore();
+    /* فصل الترددات: الناعم + جزء من الملمس، فالبشرة تتنعّم من غير ما تبقى بلاستيك */
+    var blC = document.createElement('canvas'); blC.width = w; blC.height = h;
+    var bg2 = blC.getContext('2d');
+    bg2.filter = 'blur(' + br + 'px)';
+    bg2.drawImage(srcC, 0, 0);
+    var sD = sg.getImageData(0, 0, w, h), bD = bg2.getImageData(0, 0, w, h);
+    var out = bg2.createImageData(w, h);
+    for (var k = 0; k < sD.data.length; k += 4) {
+      out.data[k]   = Math.max(0, Math.min(255, bD.data[k]   + 0.38 * (sD.data[k]   - bD.data[k])));
+      out.data[k+1] = Math.max(0, Math.min(255, bD.data[k+1] + 0.38 * (sD.data[k+1] - bD.data[k+1])));
+      out.data[k+2] = Math.max(0, Math.min(255, bD.data[k+2] + 0.38 * (sD.data[k+2] - bD.data[k+2])));
+      out.data[k+3] = 255;
+    }
+    var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+    var tg = tmp.getContext('2d');
+    tg.putImageData(out, 0, 0);
+    tg.globalCompositeOperation = 'destination-in';
+    var g = tg.createRadialGradient(w/2, h/2, rad*0.30, w/2, h/2, rad);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(0.65, 'rgba(0,0,0,0.92)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    tg.fillStyle = g;
+    tg.beginPath(); tg.arc(w/2, h/2, rad, 0, Math.PI*2); tg.fill();
+    rc.drawImage(tmp, x0, y0);
     render(true);
   }
   function toggleBrush(){
