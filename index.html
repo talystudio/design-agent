@@ -1989,6 +1989,54 @@ function drawOne(ctx, W, H, spec, k){
       spec.rebuild = { flat: !!flat, share: achieved, cut: cutEdge, overlap: over8, headSize: (hb8.size || m8.size), target: target,
                        twoTone: two, ratio: pick8 ? pick8.ratio : 99, subScrim: !!(subRes && subRes.scrim),
                        plane: true, planeY: groundY8 / H, checks: checks };
+    } else if (layout === 'band') {
+      /* شريط لون على ناحية الكادر: عنصر مش نص ومش صورة، النص جوّاه على الهامش،
+         والمنتج بيعدي حد الشريط — ففيه عمق */
+      var bandW = W * 0.46, bandX = W - bandW;
+      var baseY9 = footerTop - W*0.02;
+      drawFloorPlane(ctx, W, H, pal, baseY9);
+      ctx.save(); ctx.fillStyle = pal.accent; ctx.fillRect(bandX, 0, bandW, H); ctx.restore();
+      ctx.save(); ctx.globalAlpha = 0.30; ctx.fillStyle = pal.onAccent;
+      ctx.fillRect(bandX, 0, Math.max(2, W*0.0022), H); ctx.restore();
+
+      var maxH9 = baseY9 - (pad + W*0.10), maxW9 = W*0.54;
+      var sc9 = Math.min(maxW9 / prod.width, maxH9 / prod.height);
+      var dw9 = prod.width * sc9, dh9 = prod.height * sc9;
+      productBox = { x: bandX - dw9 * 0.60, y: baseY9 - dh9, w: dw9, h: dh9 };
+      compositeProduct(ctx, prod, W, H, productBox, pal);
+
+      var palB = {}; for (var kB in pal) palB[kB] = pal[kB];
+      palB.ink = pal.onAccent; palB.accent = pal.onAccent; palB.soft = _rgba(pal.onAccent, 0.92);
+      var edgeB = W - pad*0.75, textW9 = bandW - pad*1.1;
+      var bp9 = copy.badge ? pill(ctx, copy.badge, edgeB, pad + W*0.095, { size: Math.round(W*0.028*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
+      var top9 = pad + W*0.095 + bp9.h + (bp9.h ? W*0.026 : 0);
+      var hb9 = headlineBlock(ctx, W, palB, copy, top9, textW9, H*0.42, 3,
+                              Math.round(W*0.090*k), Math.round(W*0.050), HEADF, false, edgeB);
+      drawSub(ctx, W, palB, copy, hb9.bottom, textW9, footerTop - hb9.bottom, pad, false, edgeB);
+
+    } else if (layout === 'card') {
+      /* كارت لون في الركن، النص جوّاه محاذي للهامش، والمنتج طالع من فوق حد الكارت */
+      var cardW = W*0.74, cardH = H*0.36;
+      var cardX = pad*0.55, cardY = H - cardH - H*0.115;
+      var baseY10 = cardY + W*0.055;
+      drawFloorPlane(ctx, W, H, pal, baseY10);
+      ctx.save(); ctx.fillStyle = pal.accent; ctx.fillRect(cardX, cardY, cardW, cardH); ctx.restore();
+
+      var maxH10 = baseY10 - (pad + W*0.09), maxW10 = W*0.62;
+      var sc10 = Math.min(maxW10 / prod.width, maxH10 / prod.height);
+      var dw10 = prod.width * sc10, dh10 = prod.height * sc10;
+      productBox = { x: cardX + cardW*0.56 - dw10/2, y: baseY10 - dh10, w: dw10, h: dh10 };
+      compositeProduct(ctx, prod, W, H, productBox, pal);
+
+      var palC = {}; for (var kC in pal) palC[kC] = pal[kC];
+      palC.ink = pal.onAccent; palC.accent = pal.onAccent; palC.soft = _rgba(pal.onAccent, 0.92);
+      var tTop10 = cardY + W*0.075, edgeC = cardX + cardW - pad*0.5, textW10 = cardW - pad*0.9;
+      var bp10 = copy.badge ? pill(ctx, copy.badge, edgeC, tTop10, { size: Math.round(W*0.026*k), fill: pal.onAccent, ink: pal.accent }) : { h:0 };
+      var hTop10 = tTop10 + bp10.h + (bp10.h ? W*0.020 : 0);
+      var hb10 = headlineBlock(ctx, W, palC, copy, hTop10, textW10, cardY + cardH - hTop10 - W*0.05, 2,
+                               Math.round(W*0.082*k), Math.round(W*0.046), HEADF, false, edgeC);
+      drawSub(ctx, W, palC, copy, hb10.bottom, textW10, cardY + cardH - hb10.bottom - W*0.03, pad, false, edgeC);
+
     } else if (layout === 'split') {
       /* المنتج على الشمال، والنص في عمود على اليمين */
       var colLeft = W*0.50;
@@ -2377,7 +2425,7 @@ function build(briefText, opts){
     copy.pct = parsed.pct;
     if (qmode) mode = qmode;
     if (window.__bgOverride) bg = window.__bgOverride;
-    var LAYOUTS = ['center', 'split', 'low'];
+    var LAYOUTS = ['band', 'card', 'split', 'low', 'center'];
     var layout = qlayout || LAYOUTS[state.seed % LAYOUTS.length];
     var spec = {
       size: size, palette: parsed.palette, copy: copy, layout: layout, lang: parsed.lang,
@@ -2407,7 +2455,7 @@ function build(briefText, opts){
     if (spec.reading) notes.push('المرجع: ' + readingLines(spec.reading, spec.rebuild).join(' · '));
     if (state.refCount > 1) notes.push('المراجع: ' + state.refCount + ' — التركيب من الأول والباقي اتقرا ومش داخل التركيب');
     else if (spec.portrait) notes.push('تخطيط: صورة رأسية مالية الكادر، العنوان تحت والسطر التحتاني تحته');
-    else if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج في ناحية ونص في ناحية', low:'منتج فوق ونص تحت'})[layout]);
+    else if (mode === 'hero') notes.push('تخطيط: ' + ({center:'عنوان فوق ومنتج تحت', split:'منتج في ناحية ونص في ناحية', low:'منتج فوق ونص تحت', band:'شريط لون والنص جوّاه', card:'كارت لون والنص جوّاه'})[layout]);
     if (mode === 'gallery') notes.push('تخطيط: ' + products.length + ' مراجع في التصميم');
     if (parsed.lang === 'en') notes.push('البريف إنجليزي — الخط والاتجاه إنجليزي');
     if (spec.layoutOk === false) notes.push('التخطيط مخرجش جوه الهامش الآمن — قللت المقاسات وحاولت تاني');
