@@ -3226,7 +3226,7 @@ else init();
     var m = s1/n;
     return s2/n - m*m;
   }
-  function patchBlend(tx, ty, sx, sy, rad, strength, match){
+  function patchBlend(tx, ty, sx, sy, rad, strength, match, sep){
     var rc = retouchCanvas.getContext('2d');
     var rx0 = Math.round(tx - rad), ry0 = Math.round(ty - rad);
     var x0 = Math.max(0, rx0), y0 = Math.max(0, ry0);
@@ -3252,6 +3252,21 @@ else init();
     }
     var dr = 0, dg = 0, db = 0;
     if (n && match) { dr = (tr - sr)/n * match; dg = (tg2 - sgg)/n * match; db = (tb - sb)/n * match; }
+    /* الهيل بيفصل الترددات: بياخد اللون الناعم من الباتش النضيف ويسيب ملمس الجلد الأصلي زي ما هو،
+       فالشيب (لون ناعم) بيروح والبور/الخطوط بتفضل من غير حدود باتش */
+    var sB = null, tB = null;
+    if (sep) {
+      var br = Math.max(1.5, rad * 0.16);
+      function blurArr(data, w2, h2){
+        var cc = document.createElement('canvas'); cc.width = w2; cc.height = h2;
+        var cg = cc.getContext('2d');
+        var id = cg.createImageData(w2, h2); id.data.set(data); cg.putImageData(id, 0, 0);
+        var c2 = document.createElement('canvas'); c2.width = w2; c2.height = h2;
+        var g2 = c2.getContext('2d'); g2.filter = 'blur(' + br + 'px)'; g2.drawImage(cc, 0, 0);
+        return g2.getImageData(0, 0, w2, h2).data;
+      }
+      sB = blurArr(sD, w, h); tB = blurArr(tD, w, h);
+    }
     var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
     var tg = tmp.getContext('2d');
     var out = tg.createImageData(w, h);
@@ -3261,9 +3276,15 @@ else init();
       var d2 = Math.sqrt(dx2*dx2 + dy2*dy2);
       var a = d2 >= 1 ? 0 : (d2 < 0.4 ? 1 : Math.pow(1 - (d2 - 0.4)/0.6, 1.4));
       a *= strength;
-      out.data[k2]   = Math.max(0, Math.min(255, sD[k2]   + dr));
-      out.data[k2+1] = Math.max(0, Math.min(255, sD[k2+1] + dg));
-      out.data[k2+2] = Math.max(0, Math.min(255, sD[k2+2] + db));
+      if (sep) {
+        out.data[k2]   = Math.max(0, Math.min(255, sB[k2]   + dr + (tD[k2]   - tB[k2])));
+        out.data[k2+1] = Math.max(0, Math.min(255, sB[k2+1] + dg + (tD[k2+1] - tB[k2+1])));
+        out.data[k2+2] = Math.max(0, Math.min(255, sB[k2+2] + db + (tD[k2+2] - tB[k2+2])));
+      } else {
+        out.data[k2]   = Math.max(0, Math.min(255, sD[k2]   + dr));
+        out.data[k2+1] = Math.max(0, Math.min(255, sD[k2+1] + dg));
+        out.data[k2+2] = Math.max(0, Math.min(255, sD[k2+2] + db));
+      }
       out.data[k2+3] = Math.round(a * 255);
     }
     tg.putImageData(out, 0, 0);
@@ -3282,12 +3303,12 @@ else init();
       if (v < bestV) { bestV = v; best = { x: sx, y: sy }; }
     }
     if (!best) return;
-    patchBlend(px, py, best.x, best.y, rad, Math.min(1, brushStrength + 0.25), 1);
+    patchBlend(px, py, best.x, best.y, rad, Math.min(1, brushStrength + 0.25), 1, true);
   }
   function cloneAt(px, py, offX, offY){
     ensureRetouch();
     var rad = Math.max(5, doc.W * 0.05);
-    patchBlend(px, py, px + offX, py + offY, rad, Math.min(1, brushStrength + 0.15), 0);
+    patchBlend(px, py, px + offX, py + offY, rad, Math.min(1, brushStrength + 0.15), 0, false);
   }
   function setHint(t){
     if (!hintEl) return;
