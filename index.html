@@ -2551,6 +2551,7 @@ else init();
 <script>/* ================= المحرر: طبقات حقيقية على الكانفس ================= */
 (function (global) {
   var ED = {};
+  function ENG(){ return global.DesignEngine || global.E; }
   var doc = null, sel = null, overlay = null, cvs = null, ctx = null, stage = null;
   var panel = null, chipRow = null, toolRow = null, compareOn = false;
   var drag = null, undoStack = [], busy = false;
@@ -2567,12 +2568,12 @@ else init();
 
   /* ---------- بناء المستند من التصميم المولّد ---------- */
   function buildDoc(spec, sizeKey) {
-    var S = (global.E && global.E.SIZES) ? global.E.SIZES[sizeKey] : { w: 1080, h: 1350 };
+    var S = (ENG() && ENG().SIZES) ? global.E.SIZES[sizeKey] : { w: 1080, h: 1350 };
     var W = S.w, H = S.h;
     var plateSpec = Object.assign({}, spec, { plate: true, size: S });
     var plate = document.createElement('canvas');
     plate.width = W; plate.height = H;
-    if (global.E && global.E.renderDesign) global.E.renderDesign(plate, plateSpec);
+    if (global.E && ENG().renderDesign) ENG().renderDesign(plate, plateSpec);
     var out = plateSpec.out || spec.out || {};
     var prod = spec.product;
     var layers = [];
@@ -2591,6 +2592,18 @@ else init();
         text: out.copy.sub, x: out.sub ? out.sub.right : W - (out.pad || 78), y: out.sub ? out.sub.y : H*0.5,
         size: out.sub ? out.sub.size : Math.round(W*0.030), color: '#FFFBF2', accent: null,
         align: 'right', maxW: out.sub ? out.sub.maxW : W*0.7, lh: 1.5, weight: '700', rot: 0, opacity: 1, visible: true });
+    }
+    if (!out.head && spec.copy && spec.copy.headline) {
+      layers.push({ id: uid('tx'), type: 'text', name: 'العنوان', text: spec.copy.headline,
+        x: W - Math.round(W*0.072), y: Math.round(H*0.12), size: Math.round(W*0.09),
+        color: (out.pal && out.pal.ink) || '#FFFBF2', accent: null, align: 'right',
+        maxW: W*0.82, lh: 1.0, weight: '700', rot: 0, opacity: 1, visible: true });
+    }
+    if (!out.head && spec.copy && spec.copy.sub) {
+      layers.push({ id: uid('tx'), type: 'text', name: 'السطر التحتاني', text: spec.copy.sub,
+        x: W - Math.round(W*0.072), y: Math.round(H*0.30), size: Math.round(W*0.032),
+        color: '#FFFBF2', accent: null, align: 'right', maxW: W*0.7, lh: 1.4, weight: '700',
+        rot: 0, opacity: 1, visible: true });
     }
     if (out.cta) {
       layers.push({ id: uid('tx'), type: 'text', name: 'الزرار', text: out.cta,
@@ -2971,7 +2984,7 @@ else init();
 
   /* ---------- تصدير ---------- */
   function exportSize(sizeKey) {
-    var S = global.E.SIZES[sizeKey];
+    var S = ENG().SIZES[sizeKey];
     var c = document.createElement('canvas');
     c.width = S.w; c.height = S.h;
     var oldW = doc.W, oldH = doc.H, oldCvs = cvs, oldCtx = ctx;
