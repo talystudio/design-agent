@@ -3319,6 +3319,100 @@ else init();
     }
     return n ? { r: sr/n, g: sg/n, b: sb/n } : null;
   }
+  function solveLin(M, V, n){
+    var A = [], B = [], i, j, k;
+    for (i = 0; i < n; i++) { A.push(M[i].slice()); B.push([V[i][0], V[i][1], V[i][2]]); }
+    for (i = 0; i < n; i++) {
+      var piv = i;
+      for (j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[piv][i])) piv = j;
+      if (Math.abs(A[piv][i]) < 1e-9) return null;
+      var tA = A[i]; A[i] = A[piv]; A[piv] = tA;
+      var tB = B[i]; B[i] = B[piv]; B[piv] = tB;
+      var pv = A[i][i];
+      for (j = i; j < n; j++) A[i][j] /= pv;
+      for (j = 0; j < 3; j++) B[i][j] /= pv;
+      for (k = 0; k < n; k++) {
+        if (k === i) continue;
+        var f = A[k][i];
+        if (!f) continue;
+        for (j = i; j < n; j++) A[k][j] -= f * A[i][j];
+        for (j = 0; j < 3; j++) B[k][j] -= f * B[i][j];
+      }
+    }
+    return B;
+  }
+  /* هيل على الأسطح اللامعة: بيوصف إضاءة المنطقة نفسها بسطح تربيعي من الحلقة اللي حواليها،
+     ويملا النقطة بالسطح ده + حبيبات بنفس قوة الملمس — مفيش باتش منقول ومفيش حدود */
+  function healFit(px, py){
+    ensureRetouch();
+    var rad = Math.max(5, doc.W * 0.05);
+    var R = Math.round(rad * 1.6);
+    var x0 = Math.max(0, Math.round(px - R)), y0 = Math.max(0, Math.round(py - R));
+    var x1 = Math.min(doc.W, Math.round(px + R)), y1 = Math.min(doc.H, Math.round(py + R));
+    var w = x1 - x0, h = y1 - y0;
+    if (w < 12 || h < 12) return;
+    var g0 = flatBase.getContext('2d');
+    var d = g0.getImageData(x0, y0, w, h).data;
+    var M = [], V = [], i, j;
+    for (i = 0; i < 6; i++) { M.push([0,0,0,0,0,0]); V.push([0,0,0]); }
+    var bs = [1,0,0,0,0,0];
+    function fillBasis(dx, dy){ bs[0]=1; bs[1]=dx; bs[2]=dy; bs[3]=dx*dx; bs[4]=dx*dy; bs[5]=dy*dy; }
+    for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) {
+      var dx = (x0 + xx - px) / rad, dy = (y0 + yy - py) / rad;
+      var dd = Math.sqrt(dx*dx + dy*dy);
+      if (dd < 0.62 || dd > 1.5) continue;
+      fillBasis(dx, dy);
+      var k = (yy*w + xx) * 4;
+      for (var a = 0; a < 6; a++) {
+        for (var b = 0; b < 6; b++) M[a][b] += bs[a] * bs[b];
+        for (var c = 0; c < 3; c++) V[a][c] += bs[a] * d[k+c];
+      }
+    }
+    var co = solveLin(M, V, 6);
+    if (!co) return;
+    /* قوة الحبيبات: انحراف الحلقة عن السطح نفسه */
+    var acc = 0, acc2 = 0, cnt = 0;
+    for (var y2 = 0; y2 < h; y2 += 2) for (var x2 = 0; x2 < w; x2 += 2) {
+      var dx2 = (x0 + x2 - px) / rad, dy2 = (y0 + y2 - py) / rad;
+      var dd2 = Math.sqrt(dx2*dx2 + dy2*dy2);
+      if (dd2 < 0.62 || dd2 > 1.5) continue;
+      fillBasis(dx2, dy2);
+      var k2 = (y2*w + x2) * 4;
+      var rv = 0;
+      for (var c2 = 0; c2 < 3; c2++) {
+        var fitv = 0;
+        for (var p2 = 0; p2 < 6; p2++) fitv += co[p2][c2] * bs[p2];
+        rv += Math.abs(d[k2+c2] - fitv);
+      }
+      rv /= 3; acc += rv; acc2 += rv*rv; cnt++;
+    }
+    var mu = cnt ? acc/cnt : 0;
+    var sd = cnt ? Math.sqrt(Math.max(0, acc2/cnt - mu*mu)) : 0;
+    var amp = Math.min(12, sd * 1.1);
+    var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+    var tg = tmp.getContext('2d');
+    var out = tg.createImageData(w, h);
+    for (var y3 = 0; y3 < h; y3++) for (var x3 = 0; x3 < w; x3++) {
+      var dx3 = (x0 + x3 - px) / rad, dy3 = (y0 + y3 - py) / rad;
+      var dd3 = Math.sqrt(dx3*dx3 + dy3*dy3);
+      if (dd3 >= 1) continue;
+      var al = dd3 < 0.58 ? 1 : Math.pow(1 - (dd3 - 0.58) / 0.42, 1.4);
+      if (al <= 0) continue;
+      fillBasis(dx3, dy3);
+      var hsh = Math.sin((x0 + x3) * 12.9898 + (y0 + y3) * 78.233) * 43758.5453;
+      var nz = ((hsh - Math.floor(hsh)) - 0.5) * 2 * amp;
+      var k3 = (y3*w + x3) * 4;
+      for (var c3 = 0; c3 < 3; c3++) {
+        var val = nz;
+        for (var p3 = 0; p3 < 6; p3++) val += co[p3][c3] * bs[p3];
+        out.data[k3+c3] = Math.max(0, Math.min(255, val));
+      }
+      out.data[k3+3] = Math.round(al * 255);
+    }
+    tg.putImageData(out, 0, 0);
+    retouchCanvas.getContext('2d').drawImage(tmp, x0, y0);
+    render(true);
+  }
   function healAt(px, py){
     ensureRetouch();
     var rad = Math.max(5, doc.W * 0.05);
@@ -3340,7 +3434,18 @@ else init();
       }
     }
     if (!best) return;
-    patchBlend(px, py, best.x, best.y, rad, 1, 1, true);
+    /* أسطح لامعة (المنتج) بتاخد إضاءتها من نفس المكان، والوش بيفضل على الباتش المنقول */
+    if (glossyAt(px, py, rad)) healFit(px, py);
+    else patchBlend(px, py, best.x, best.y, rad, 1, 1, true);
+  }
+  function glossyAt(px, py, rad){
+    /* لامع = الحلقة حوالين النقطة فيها تدرّج إضاءة قوي (فرق واضح بين نصين متقابلين) */
+    var a1 = ringMean(px - rad*0.9, py, rad*0.5), a2 = ringMean(px + rad*0.9, py, rad*0.5);
+    var a3 = ringMean(px, py - rad*0.9, rad*0.5), a4 = ringMean(px, py + rad*0.9, rad*0.5);
+    if (!a1 || !a2 || !a3 || !a4) return false;
+    function dist2(p, q){ return Math.abs(p.r-q.r) + Math.abs(p.g-q.g) + Math.abs(p.b-q.b); }
+    var gx = dist2(a1, a2), gy = dist2(a3, a4);
+    return Math.max(gx, gy) > 26;
   }
   function cloneAt(px, py, offX, offY){
     ensureRetouch();
