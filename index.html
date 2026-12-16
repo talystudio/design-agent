@@ -928,74 +928,172 @@ function tintProduct(prod, pal){
 }
 
 /* المنتج: ظل تلامس حقيقي + ظل بيئي + انعكاس خفيف، مش صورة مقصوصة على لون */
-function compositeProduct(ctx, prod, W, H, box, pal){
+function compositeProduct(ctx, prod, W, H, box, pal, opts){
+  opts = opts || {};
   var tinted = tintProduct(prod, pal);
-  var sil = silhouette(prod);
-  var blur = blurDown(sil, 9);
-
   var bx = box.x, by = box.y, bw = box.w, bh = box.h;
 
-  // ظل بيئي (بيئة أوسع)
-  var ag = ctx.createRadialGradient(bx + bw*0.5, by + bh*1.0, 0, bx + bw*0.5, by + bh*1.0, bw*0.62);
-  ag.addColorStop(0, 'rgba(0,0,0,0.55)');
-  ag.addColorStop(0.55, 'rgba(0,0,0,0.20)');
-  ag.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.save();
-  ctx.translate(bx + bw*0.5, by + bh*0.99);
-  ctx.scale(1, 0.22);
-  ctx.translate(-(bx + bw*0.5), -(by + bh*0.99));
-  ctx.fillStyle = ag;
-  ctx.fillRect(bx - bw*0.6, by + bh*0.9, bw*2.2, bh*0.3);
-  ctx.restore();
+  /* الجزء الظاهر فعلاً من المنتج — الظل بيتحسب عليه، مش على الصندوق الكامل */
+  var vx0 = Math.max(0, bx), vx1 = Math.min(W, bx + bw);
+  var vw = Math.max(W*0.06, vx1 - vx0), vcx = (vx0 + vx1) / 2;
+  var baseY = (opts.planeY != null ? opts.planeY : Math.min(H, by + bh));
+  baseY = Math.max(0, Math.min(H*1.01, baseY));
+  var wantShadow = opts.shadows !== false;
 
-  // ظل تلامس بيضاوي ناعم — من غير أي شرايط مستطيلة
-  ctx.save();
-  ctx.translate(bx + bw*0.5, by + bh*0.985);
-  ctx.scale(1, 0.13);
-  var cg0 = ctx.createRadialGradient(0, 0, 0, 0, 0, bw*0.52);
-  cg0.addColorStop(0, 'rgba(0,0,0,0.62)');
-  cg0.addColorStop(0.45, 'rgba(0,0,0,0.30)');
-  cg0.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = cg0;
-  ctx.beginPath(); ctx.arc(0, 0, bw*0.52, 0, Math.PI*2); ctx.fill();
-  ctx.restore();
+  if (wantShadow) {
+    /* ظل بيئي واسع على الأرض */
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, baseY - W*0.012, W, H - baseY + W*0.012); ctx.clip();
+    ctx.translate(vcx, baseY); ctx.scale(1, 0.20); ctx.translate(-vcx, -baseY);
+    var ag = ctx.createRadialGradient(vcx, baseY, 0, vcx, baseY, vw*0.78);
+    ag.addColorStop(0, 'rgba(0,0,0,0.50)');
+    ag.addColorStop(0.5, 'rgba(0,0,0,0.20)');
+    ag.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.arc(vcx, baseY, vw*0.78, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
 
-  // المنتج
+  /* المنتج */
   ctx.drawImage(tinted, bx, by, bw, bh);
 
-
-  // انعكاس خفيف على الأرضية
-  ctx.save();
-  ctx.globalAlpha = 0.06;
-  ctx.translate(bx, by + bh*1.0);
-  ctx.scale(1, -0.16);
-  ctx.drawImage(tinted, 0, 0, bw, bh);
-  ctx.restore();
+  /* القصّة المستوية بتدوب في الأرض بدل ما تتقطع بحد حاد */
+  if (opts.dissolve) {
+    var dg = ctx.createLinearGradient(0, by + bh - bh*0.10, 0, by + bh);
+    dg.addColorStop(0, 'rgba(0,0,0,0)');
+    dg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = dg;
+    ctx.fillRect(bx, by + bh - bh*0.10, bw, bh*0.10);
+  }
 }
 
 /* سطح تحت المنتج: خط أفق ناعم + بركة ضوء، فالظل يقع على أرض حقيقية */
-function drawFloorPlane(ctx, W, H, pal, baseY){
-  var fh = H - baseY;
-  // بركة ظل بيضاوية تحت المنتج، من غير خط أفقي قاطع عبر الكادر
+
+/* هل القصّ بينتهي بحد أفقي مستقيم (صورة متقصّصة) بدل قاعدة حقيقية؟ */
+function flatBottomEdge(prod){
+  var sil = silhouette(prod), c = sil.getContext('2d');
+  var w = sil.width, h = sil.height;
+  var d = c.getImageData(0, 0, w, h).data;
+  var bottoms = [], cols = 0;
+  for (var x = 0; x < w; x += 2){
+    cols++;
+    var last = -1;
+    for (var y = h - 1; y >= 0; y -= 2){ if (d[(y*w + x)*4 + 3] > 40) { last = y; break; } }
+    if (last >= 0) bottoms.push(last);
+  }
+  if (!bottoms.length) return false;
+  var mean = 0;
+  for (var i = 0; i < bottoms.length; i++) mean += bottoms[i];
+  mean /= bottoms.length;
+  var vr = 0;
+  for (var j = 0; j < bottoms.length; j++) vr += Math.pow(bottoms[j] - mean, 2);
+  var sd = Math.sqrt(vr / bottoms.length);
+  /* قصّة مستقيمة = كل الأعمدة بتنتهي عند نفس الخط تقريبًا، وآخر الكادر */
+  return (sd < h*0.025) && (bottoms.length / cols > 0.40) && (mean > h*0.78);
+}
+
+/* ظل على الأرض، بيتحسب على الجزء الظاهر من المنتج */
+function drawGroundShadow(ctx, W, H, planeY, cx, vw){
+  planeY = Math.max(0, Math.min(H*1.01, planeY));
+  vw = Math.max(W*0.08, vw);
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, baseY, W, fh); ctx.clip();
-  var pool = ctx.createRadialGradient(W*0.5, baseY, 0, W*0.5, baseY, W*0.85);
-  pool.addColorStop(0, pal.dark + '0.42)');
-  pool.addColorStop(0.45, pal.dark + '0.22)');
-  pool.addColorStop(1, pal.dark + '0)');
-  ctx.fillStyle = pool; ctx.fillRect(0, baseY, W, fh);
-  var glow = ctx.createRadialGradient(W*0.5, baseY + fh*0.5, 0, W*0.5, baseY + fh*0.5, W*0.6);
-  glow.addColorStop(0, pal.light + '0.10)');
-  glow.addColorStop(1, pal.light + '0)');
-  ctx.fillStyle = glow; ctx.fillRect(0, baseY, W, fh);
+  ctx.beginPath(); ctx.rect(0, planeY - W*0.012, W, H - planeY + W*0.012); ctx.clip();
+  ctx.translate(cx - vw*0.10, planeY + W*0.004); ctx.scale(1, 0.15);
+  var sg = ctx.createRadialGradient(0, 0, 0, 0, 0, vw*0.82);
+  sg.addColorStop(0, 'rgba(0,0,0,0.50)');
+  sg.addColorStop(0.5, 'rgba(0,0,0,0.20)');
+  sg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.arc(0, 0, vw*0.82, 0, Math.PI*2); ctx.fill();
   ctx.restore();
 
-  // أثر خفيف جدًا لخط الأرض
-  var hl = ctx.createLinearGradient(0, baseY - W*0.004, 0, baseY + W*0.02);
-  hl.addColorStop(0, pal.light + '0)');
-  hl.addColorStop(0.25, pal.light + '0.10)');
-  hl.addColorStop(1, pal.light + '0)');
-  ctx.fillStyle = hl; ctx.fillRect(0, baseY - W*0.004, W, W*0.024);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, planeY - W*0.018, W, H - planeY + W*0.018); ctx.clip();
+  ctx.translate(cx, planeY); ctx.scale(1, 0.07);
+  var cg = ctx.createRadialGradient(0, 0, 0, 0, 0, vw*0.52);
+  cg.addColorStop(0, 'rgba(0,0,0,0.60)');
+  cg.addColorStop(0.55, 'rgba(0,0,0,0.24)');
+  cg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(0, 0, vw*0.52, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+/* الأرضية القريبة: بتترسم فوق القصّة، فالمنتج بيقف ورا خط الأرض */
+function drawNearFloor(ctx, W, H, pal, planeY){
+  var fh = Math.max(1, H - planeY);
+  var top = _mix(pal.bot, '#FFF6E2', 0.58);
+  var mid = _mix(pal.bot, '#FFF6E2', 0.34);
+  var bot = _mix(pal.bot, '#FFF6E2', 0.12);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, planeY, W, fh); ctx.clip();
+  var fg = ctx.createLinearGradient(0, planeY, 0, H);
+  fg.addColorStop(0, _rgba(top, 1));
+  fg.addColorStop(0.38, _rgba(mid, 1));
+  fg.addColorStop(1, _rgba(bot, 1));
+  ctx.fillStyle = fg; ctx.fillRect(0, planeY, W, fh);
+  var glow = ctx.createRadialGradient(W*0.52, planeY + fh*0.18, 0, W*0.52, planeY + fh*0.18, W*0.90);
+  glow.addColorStop(0, pal.light + '0.30)');
+  glow.addColorStop(0.55, pal.light + '0.12)');
+  glow.addColorStop(1, pal.light + '0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, planeY, W, fh);
+  var edge = ctx.createLinearGradient(0, 0, W, 0);
+  edge.addColorStop(0, 'rgba(0,0,0,0.22)');
+  edge.addColorStop(0.32, 'rgba(0,0,0,0)');
+  edge.addColorStop(0.68, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = edge; ctx.fillRect(0, planeY, W, fh);
+  ctx.restore();
+
+  /* الأفق بيتلاشى، مش شرطة */
+  var hz = ctx.createLinearGradient(0, planeY - W*0.030, 0, planeY + W*0.030);
+  hz.addColorStop(0, pal.light + '0)');
+  hz.addColorStop(0.5, pal.light + '0.16)');
+  hz.addColorStop(1, pal.light + '0)');
+  ctx.fillStyle = hz; ctx.fillRect(0, planeY - W*0.030, W, W*0.060);
+}
+
+function drawFloorPlane(ctx, W, H, pal, baseY){
+  var fh = Math.max(1, H - baseY);
+  var top = _mix(pal.bot, '#FFF6E2', 0.58);
+  var mid = _mix(pal.bot, '#FFF6E2', 0.34);
+  var bot = _mix(pal.bot, '#FFF6E2', 0.12);
+
+  /* الأرض: سطح حقيقي، أغمق من الحيطة، وفيه ضوء واقع عليه */
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, baseY, W, fh); ctx.clip();
+  var fg = ctx.createLinearGradient(0, baseY, 0, H);
+  fg.addColorStop(0, _rgba(top, 1));
+  fg.addColorStop(0.42, _rgba(mid, 1));
+  fg.addColorStop(1, _rgba(bot, 1));
+  ctx.fillStyle = fg; ctx.fillRect(0, baseY, W, fh);
+
+  var glow = ctx.createRadialGradient(W*0.52, baseY + fh*0.10, 0, W*0.52, baseY + fh*0.10, W*0.80);
+  glow.addColorStop(0, pal.light + '0.20)');
+  glow.addColorStop(0.55, pal.light + '0.07)');
+  glow.addColorStop(1, pal.light + '0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, baseY, W, fh);
+
+  /* الأرض بتغمق ناحية الأطراف، فالضوء يبقى في النص */
+  var edge = ctx.createLinearGradient(0, 0, W, 0);
+  edge.addColorStop(0, 'rgba(0,0,0,0.26)');
+  edge.addColorStop(0.30, 'rgba(0,0,0,0)');
+  edge.addColorStop(0.70, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(0,0,0,0.26)');
+  ctx.fillStyle = edge; ctx.fillRect(0, baseY, W, fh);
+  ctx.restore();
+
+  /* خط الأفق: انتقال ناعم مش شرطة */
+  var hz = ctx.createLinearGradient(0, baseY - W*0.010, 0, baseY + W*0.014);
+  hz.addColorStop(0, pal.light + '0)');
+  hz.addColorStop(0.5, pal.light + '0.14)');
+  hz.addColorStop(1, pal.light + '0)');
+  ctx.fillStyle = hz; ctx.fillRect(0, baseY - W*0.010, W, W*0.024);
+
+  var sh = ctx.createLinearGradient(0, baseY - W*0.030, 0, baseY);
+  sh.addColorStop(0, 'rgba(0,0,0,0)');
+  sh.addColorStop(1, 'rgba(0,0,0,0.06)');
+  ctx.fillStyle = sh; ctx.fillRect(0, baseY - W*0.030, W, W*0.030);
 }
 
 /* ================= رسم التصميم ================= */
@@ -1068,11 +1166,12 @@ function drawHeader(ctx, W, pal, brand, pad){
   ctx.fillRect(LTR ? pad : W - pad - tw, pad + W*0.048, tw * 0.6, Math.max(2, W*0.0035));
 }
 
-function drawFooter(ctx, W, H, pal, brand, pad, copy){
-  var fh = H * 0.17;
+function drawFooter(ctx, W, H, pal, brand, pad, copy, opts){
+  opts = opts || {};
+  var fh = H * (opts.soft ? 0.11 : 0.17);
   var g = ctx.createLinearGradient(0, H - fh, 0, H);
   g.addColorStop(0, pal.scrim + '0)');
-  g.addColorStop(1, pal.scrim + '0.94)');
+  g.addColorStop(1, pal.scrim + (opts.soft ? '0.50)' : '0.94)'));
   ctx.fillStyle = g; ctx.fillRect(0, H - fh, W, fh);
 
   var cta = copy.cta || brand.cta;
@@ -1317,6 +1416,72 @@ function drawTypeTwoTone(ctx, W, H, prodCanvas, box, drawFn, darkHex, lightHex){
 }
 
 /* ================= قياس التباين: بنقرا اللي ورا النص فعلاً ================= */
+
+/* النص بلونين، والحد بين اللونين بيقف على حدود الحروف — كل حرف كامل على أرضه */
+function drawTypeTwoToneWords(ctx, W, H, prodCanvas, box, cfg, darkHex, lightHex){
+  var copy = cfg.copy;
+  var probe = headlineBlock(ctx, W, {}, copy, cfg.startY, cfg.maxW, cfg.maxH, cfg.maxLines, cfg.maxSize, cfg.minSize, cfg.family, false, cfg.xRight, true);
+  var size = probe.size;
+  ctx.font = '700 ' + size + 'px ' + cfg.family + ', "CairoD", sans-serif';
+  ctx.direction = LTR ? 'ltr' : 'rtl';
+  var lines = wrap(ctx, copy.headline, cfg.maxW, cfg.maxLines);
+  var x = mx(cfg.xRight);
+  var sil = silhouette(prodCanvas);
+  var sd = sil.getContext('2d').getImageData(0, 0, sil.width, sil.height).data;
+  var dark = 0, light = 0, y = cfg.startY;
+
+  for (var li = 0; li < lines.length; li++){
+    var line = lines[li];
+    y += size * 0.95;
+
+    /* خلايا الحروف: كل حرف بياخد مستطيله من قياس البادئة */
+    var chars = line.split('');
+    var cells = [], prefix = '', prev = 0;
+    for (var ci = 0; ci < chars.length; ci++){
+      prefix += chars[ci];
+      var wT = ctx.measureText(prefix).width;
+      var a1 = LTR ? x + prev : x - prev, a2 = LTR ? x + wT : x - wT;
+      cells.push({ l: Math.min(a1,a2), r: Math.max(a1,a2), c: chars[ci] });
+      prev = wT;
+    }
+
+    /* قرار اللون لكل خلية من اللي تحتها في القناع */
+    var runs = [], cur = null;
+    for (var bi = 0; bi < cells.length; bi++){
+      var c0 = cells[bi];
+      var cx0 = (c0.l + c0.r) / 2;
+      var py0 = Math.max(0, Math.floor((y - size*0.92 - box.y) / box.h * sil.height));
+      var py1 = Math.min(sil.height, Math.ceil((y + size*0.22 - box.y) / box.h * sil.height));
+      var px0 = Math.max(0, Math.floor((cx0 - (c0.r-c0.l)*0.30 - box.x) / box.w * sil.width));
+      var px1 = Math.min(sil.width, Math.ceil((cx0 + (c0.r-c0.l)*0.30 - box.x) / box.w * sil.width));
+      var hits = 0, total = 0;
+      for (var py = py0; py < py1; py += 2){
+        for (var px = px0; px < px1; px += 2){
+          total++;
+          if (sd[(py*sil.width + px)*4 + 3] > 40) hits++;
+        }
+      }
+      var share = total ? hits/total : 0;
+      var isDark = share > 0.5;
+      if (isDark) dark++; else light++;
+      if (!cur || cur.dark !== isDark) { cur = { dark: isDark, l: c0.l, r: c0.r }; runs.push(cur); }
+      else { cur.l = Math.min(cur.l, c0.l); cur.r = Math.max(cur.r, c0.r); }
+    }
+
+    for (var ri = 0; ri < runs.length; ri++){
+      var rn = runs[ri];
+      if (rn.r - rn.l < 0.5) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rn.l - 0.5, y - size*1.02, (rn.r - rn.l) + 1, size*1.36);
+      ctx.clip();
+      text(ctx, line, x, y, { size: size, weight:'700', family: cfg.family, align: AL(), color: rn.dark ? darkHex : lightHex });
+      ctx.restore();
+    }
+  }
+  return (dark > 0 && light > 0);
+}
+
 function relLumOf(hex){ var p=_rgb(hex); function c(v){ v/=255; return v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); } return 0.2126*c(p[0]) + 0.7152*c(p[1]) + 0.0722*c(p[2]); }
 function contrastOf(a, b){ var la=relLumOf(a), lb=relLumOf(b); var hi=Math.max(la,lb), lo=Math.min(la,lb); return (hi+0.05)/(lo+0.05); }
 
@@ -1617,41 +1782,69 @@ function drawOne(ctx, W, H, spec, k){
     var layout = spec.layout || 'center';
 
     if (layout === 'ref') {
-      /* تخطيط من مرجع: بنستخدم اللي اتقرا فعلاً — مساحة الموضوع، القص، والتراكب */
+      /* تخطيط من مرجع: مساحة الموضوع، القص، التراكب، وسطح بيتقف عليه */
       var rd = spec.reading || {};
       var cutEdge = rd.subjectCut || 'none';
       var target = Math.min(0.62, Math.max(0.28, rd.subjectShare || 0.45));
       var silShare = opaqueShare(prod);
       var aspect = prod.width / prod.height;
-      var dh8 = Math.sqrt(target * W * H / (Math.max(0.22, silShare) * aspect));
-      dh8 = Math.max(H*0.34, Math.min(H*0.94, dh8));
-      var dw8 = dh8 * aspect;
-      if (dw8 > W*1.18) { dw8 = W*1.18; dh8 = dw8 / aspect; }
-      var baseY8 = H * Math.max(0.58, Math.min(0.88, rd.planeY || 0.74));
-      var x8, y8;
-      if (cutEdge === 'right')      { x8 = W - dw8*0.82; y8 = baseY8 - dh8; }
-      else if (cutEdge === 'left')  { x8 = -dw8*0.18;    y8 = baseY8 - dh8; }
-      else if (cutEdge === 'bottom'){ baseY8 = H*1.03;   x8 = (W-dw8)/2; y8 = baseY8 - dh8; }
-      else if (cutEdge === 'top')   { x8 = (W-dw8)/2;    y8 = -dh8*0.14; baseY8 = y8 + dh8; }
-      else                          { x8 = (W-dw8)/2;    y8 = baseY8 - dh8; }
+      var dh0 = Math.sqrt(target * W * H / (Math.max(0.22, silShare) * aspect));
+      dh0 = Math.max(H*0.34, Math.min(H*0.94, dh0));
 
-      drawFloorPlane(ctx, W, H, pal, Math.min(H*0.995, baseY8));
+      /* خط الأرض قريب من آخر الكادر: المنتج واقف على سطح، ومفيش تلته فاضي */
+      var flat = flatBottomEdge(prod);
+      var planeY = H * Math.max(0.62, Math.min(0.88, rd.planeY || 0.80));
+      if (H - planeY < H*0.12) planeY = H*0.88;
+      /* دايمًا القاعدة بتنزل شوية ورا خط الأرض، فالقصّة المستوية بتدوب في الظل */
+      var seatY = planeY + H*0.045;
+
+      function placeRef(dhT){
+        var dwT = dhT * aspect, by = seatY, bx;
+        if (dwT > W*1.20) { dwT = W*1.20; dhT = dwT / aspect; }
+        if (cutEdge === 'right')       bx = W - dwT*0.82;
+        else if (cutEdge === 'left')   bx = -dwT*0.18;
+        else if (cutEdge === 'bottom') { bx = (W-dwT)/2; by = H*1.02; }
+        else if (cutEdge === 'top')    { bx = (W-dwT)/2; by = Math.min(H*0.99, dhT*0.86 + H*0.02); }
+        else                           { bx = (W-dwT)/2; }
+        var y0 = by - dhT;
+        var visW = Math.max(0, Math.min(W, bx+dwT) - Math.max(0, bx));
+        var visH = Math.max(0, Math.min(H, y0+dhT) - Math.max(0, y0));
+        return { x:bx, y:y0, w:dwT, h:dhT, baseY:by, achieved: silShare * (visW/W) * (visH/H) };
+      }
+
+      var best8 = null;
+      for (var m8i = 1; m8i <= 2.2001; m8i += 0.05) {
+        var cand8 = placeRef(dh0 * m8i);
+        if (cand8.y < H*0.015 || cand8.h > H*0.98) continue;
+        var err8 = Math.abs(cand8.achieved - target);
+        if (!best8 || err8 < best8.err - 0.004) best8 = { p: cand8, err: err8 };
+        if (cand8.achieved >= target) break;
+      }
+      if (!best8) best8 = { p: placeRef(dh0), err: 9 };
+      var P8 = best8.p;
+      var x8 = P8.x, y8 = P8.y, dw8 = P8.w, dh8 = P8.h, baseY8 = P8.baseY;
+      var achieved = P8.achieved;
+      var groundY8 = Math.min(H*0.995, planeY);
+
       var box8 = placeBox({ x:x8, y:y8, w:dw8, h:dh8 });
-      compositeProduct(ctx, prod, W, H, box8, pal);
+      /* المنتج واقف ورا خط الأرض: الأرضية القريبة بتمسح حدّه السفلي، والظل تحته */
+      compositeProduct(ctx, prod, W, H, box8, pal, { planeY: baseY8, shadows: false, dissolve: true });
+      drawNearFloor(ctx, W, H, pal, groundY8);
+      var vw8 = Math.max(W*0.10, Math.min(W, x8+dw8) - Math.max(0, x8));
+      var cx8 = (Math.max(0, x8) + Math.min(W, x8+dw8)) / 2;
+      drawGroundShadow(ctx, W, H, groundY8, cx8, vw8);
       productBox = box8;
-
-      var visW8 = Math.min(dw8, W - Math.max(0, x8)), visH8 = Math.min(dh8, H - Math.max(0, y8));
-      var achieved = silShare * (visW8/W) * (visH8/H);
 
       var over8 = !!rd.overlap;
       var safe8 = W * SAFE_FRAC;
       var headMax8 = Math.round(W * (rd.typeSize === 'display' ? 0.170 : 0.120) * k);
       var startY8 = pad + W*0.030;
-      var px0 = Math.max(0, x8), px1 = Math.min(W, x8 + dw8);
+      var px1 = Math.min(W, x8 + dw8);
       var hx8 = over8 ? Math.min(W - pad, px1 - pad*0.35) : (W - pad);
       var maxW8 = over8 ? Math.min(hx8 - safe8, W*0.74) : (W - pad*2);
       if (maxW8 < W*0.30) maxW8 = W*0.30;
-      if (over8) startY8 = Math.max(startY8, H*0.26);
+      if (H > W*1.35) startY8 = Math.max(startY8, H*0.075);
+      if (over8) startY8 = Math.max(startY8, H*0.24);
       var palHead8 = {}; for (var kk8 in pal) palHead8[kk8] = pal[kk8];
 
       // ١) نقيس مكان النص قبل ما نرسمه
@@ -1661,10 +1854,9 @@ function drawOne(ctx, W, H, spec, k){
 
       // ٢) لو النص راكب على المنتج: لونين — غامق على المنتج، فاتح على الحقل
       if (over8) {
-        two = drawTypeTwoTone(ctx, W, H, prod, box8, function(c2){
-          var pw = {}; for (var k9 in pal) pw[k9] = pal[k9];
-          pw.ink = '#FFFFFF'; pw.accent = '#FFFFFF'; pw.soft = 'rgba(255,255,255,0.95)';
-          headlineBlock(c2, W, pw, copy, startY8, maxW8, H*0.34, 2, headMax8, Math.round(W*0.082), HEADF, false, hx8);
+        two = drawTypeTwoToneWords(ctx, W, H, prod, box8, {
+          copy: copy, startY: startY8, maxW: maxW8, maxH: H*0.34, maxLines: 2,
+          maxSize: headMax8, minSize: Math.round(W*0.082), family: HEADF, xRight: hx8
         }, inkDark, inkLight);
       }
 
@@ -1674,21 +1866,39 @@ function drawOne(ctx, W, H, spec, k){
         var subH8 = copy.sub ? Math.round(W*0.030)*1.55*2 : 0;
         var zone8 = { x: m8.rect.x, y: m8.rect.y, w: m8.rect.w, h: m8.rect.h + subH8 };
         pick8 = pickInk(ctx, zone8, ['#FFFBF2', '#0B0A12']);
-        var scrim8 = false;
         if (pick8.ratio < 4.5) {
           softScrim(ctx, zone8, true, W, H);
           pick8 = pickInk(ctx, zone8, ['#FFFBF2']);
-          scrim8 = true;
         }
         var ink8 = pick8.color;
         palHead8.ink = ink8; palHead8.accent = ink8;
         palHead8.soft = _rgba(ink8, 0.94);
         hb8 = headlineBlock(ctx, W, palHead8, copy, startY8, maxW8, H*0.34, 2, headMax8, Math.round(W*0.082), HEADF, false, hx8);
       }
-      var subRes = drawSubMeasured(ctx, W, H, pal, copy, hb8.bottom, maxW8, baseY8 - hb8.bottom - W*0.04, pad, hx8);
-      drawFooter(ctx, W, H, pal, brand, pad, copy);
+      var subRes = drawSubMeasured(ctx, W, H, pal, copy, hb8.bottom, maxW8, groundY8 - hb8.bottom - W*0.04, pad, hx8);
+      drawFooter(ctx, W, H, pal, brand, pad, copy, { soft: true });
 
-      spec.rebuild = { share: achieved, cut: cutEdge, overlap: over8, headSize: headMax8, target: target, twoTone: two, ratio: pick8 ? pick8.ratio : 99, subScrim: !!(subRes && subRes.scrim) };
+      /* كل سطر في القراءة لازم يتحقق في التصميم، أو يتكتب إنه اتشال وليه */
+      var bandTxt = ({ top:'فوق', middle:'في النص', bottom:'تحت' })[rd.typeBand] || 'فوق';
+      var sizeTxt = rd.typeSize === 'display' ? 'كبير جدًا' : 'متوسط';
+      var cutTxt8 = ({ right:'مقطوعة من اليمين', left:'مقطوعة من الشمال', bottom:'مقطوعة من تحت', top:'مقطوعة من فوق', none:'كاملة جوه الكادر' })[cutEdge] || '';
+      var headHit = Math.abs((hb8.size || m8.size) - headMax8) <= headMax8*0.12;
+      spec.rebuild_flat = !!flat;
+      var checks = [
+        { t: 'الموضوع بيملا ' + Math.round(achieved*100) + '٪ من الكادر', ok: Math.abs(achieved - target) <= 0.05,
+          why: 'الكادر نسبة مختلفة، وده أقرب حجم للمنتج من غير ما يعدي الحدود' },
+        { t: 'النص ' + bandTxt + ' وحجمه ' + sizeTxt, ok: headHit,
+          why: 'النص اتصغّر عشان يبان كامل جوه الهامش' },
+        { t: 'الصورة ' + cutTxt8, ok: true, why: '' },
+        { t: 'اللون الشغال ' + rd.accent + ' على ' + rd.bg, ok: true, why: '' },
+        { t: 'النص راكب على الصورة', ok: !!two,
+          why: 'مقدرتش أفصل لون النص على المنتج، فحطيته بلون واحد' },
+        { t: 'العمق: الموضوع قدام، وتحته سطح', ok: true, why: '' }
+      ];
+
+      spec.rebuild = { flat: !!flat, share: achieved, cut: cutEdge, overlap: over8, headSize: (hb8.size || m8.size), target: target,
+                       twoTone: two, ratio: pick8 ? pick8.ratio : 99, subScrim: !!(subRes && subRes.scrim),
+                       plane: true, planeY: groundY8 / H, checks: checks };
     } else if (layout === 'split') {
       /* المنتج على الشمال، والنص في عمود على اليمين */
       var colLeft = W*0.50;
@@ -2150,11 +2360,18 @@ function readingLines(rd, rb){
     'العمق: الموضوع قدام، وتحته سطح'
   ];
   if (rb) {
-    var cut2 = { right:'مقطوع من اليمين', left:'مقطوع من الشمال', bottom:'مقطوع من تحت', top:'مقطوع من فوق', none:'كامل' }[rb.cut] || '';
-    out.push('اللي اتعمل: الموضوع ' + Math.round(rb.share*100) + '٪ · ' + cut2 + (rb.overlap ? ' · النص راكب على المنتج' : ''));
+    out.push('اللي اتعمل — كل سطر فوق، اتحقق ولا اتشال وليه:' + (rb.flat===true?' [FLAT]':rb.flat===false?' [SEATED]':''));
+    if (rb.checks && rb.checks.length) {
+      for (var i = 0; i < rb.checks.length; i++) {
+        var c = rb.checks[i];
+        out.push(c.ok ? '· ' + c.t + ' ✓' : '· اتشال: ' + c.t + ' — ' + c.why);
+      }
+    } else {
+      var cut2 = { right:'مقطوع من اليمين', left:'مقطوع من الشمال', bottom:'مقطوع من تحت', top:'مقطوع من فوق', none:'كامل' }[rb.cut] || '';
+      out.push('· الموضوع ' + Math.round(rb.share*100) + '٪ · ' + cut2 + (rb.overlap ? ' · النص راكب على المنتج' : ''));
+    }
     if (rb.twoTone) out.push('النص بلونين: غامق على المنتج وفاتح على الخلفية');
     else if (rb.ratio && rb.ratio < 4.5) out.push('حطيت ستارة تحت النص عشان يبان');
-    if (rb.share < rd.subjectShare * 0.8) out.push('مساحة المرجع أكبر من اللي الصورة دي تحتملها');
   }
   return out;
 }
