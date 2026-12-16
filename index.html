@@ -2906,7 +2906,7 @@ else init();
   function onDown(ev) {
     if (busy) return;
     var p = toDoc(ev);
-    if (brushOn) { pushUndo(); brushing = true; lastPt = p; brushAt(p.x, p.y); return; }
+    if (brushOn) { ensureRetouch(); pushUndo(); brushing = true; lastPt = p; brushAt(p.x, p.y); return; }
     var lt = hitLight(p.x, p.y);
     var L = lt || hit(p.x, p.y);
     if (L) { selectLayer(L); drag = { L: L, dx: p.x - L.x, dy: p.y - L.y, isLight: !!lt }; }
@@ -3087,10 +3087,13 @@ else init();
   /* ---------- التنعيم (ريتوش) ---------- */
   var retouchCanvas = null, brushOn = false, brushing = false, lastPt = null, brushStrength = 0.62;
   function ensureRetouch(){
-    if (retouchCanvas) return;
-    retouchCanvas = document.createElement('canvas');
-    retouchCanvas.width = doc.W; retouchCanvas.height = doc.H;
-    doc.layers.push({ id: uid('rt'), type: 'retouch', name: 'ريتوش', canvas: retouchCanvas, visible: true });
+    if (!retouchCanvas) {
+      retouchCanvas = document.createElement('canvas');
+      retouchCanvas.width = doc.W; retouchCanvas.height = doc.H;
+    }
+    var has = false;
+    for (var i = 0; i < doc.layers.length; i++) if (doc.layers[i].type === 'retouch') has = true;
+    if (!has) doc.layers.push({ id: uid('rt'), type: 'retouch', name: 'ريتوش', canvas: retouchCanvas, visible: true });
   }
   function brushAt(px, py){
     ensureRetouch();
