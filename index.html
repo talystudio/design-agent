@@ -3254,7 +3254,7 @@ else init();
     if (n && match) { dr = (tr - sr)/n * match; dg = (tg2 - sgg)/n * match; db = (tb - sb)/n * match; }
     /* الهيل بيفصل الترددات: بياخد اللون الناعم من الباتش النضيف ويسيب ملمس الجلد الأصلي زي ما هو،
        فالشيب (لون ناعم) بيروح والبور/الخطوط بتفضل من غير حدود باتش */
-    var sB = null, tB = null;
+    var sB = null, tB = null, grainAmp = 0;
     if (sep) {
       var br = Math.max(1.5, rad * 0.16);
       function blurArr(data, w2, h2){
@@ -3265,7 +3265,16 @@ else init();
         var g2 = c2.getContext('2d'); g2.filter = 'blur(' + br + 'px)'; g2.drawImage(cc, 0, 0);
         return g2.getImageData(0, 0, w2, h2).data;
       }
-      sB = blurArr(sD, w, h); tB = blurArr(tD, w, h);
+      sB = blurArr(sD, w, h); tB = blurArr(tD, h ? w : w, h);
+      /* قوة الملمس: الانحراف المعياري للتفاصيل في المنطقة اللي تحت الفرشاة */
+      var acc = 0, acc2 = 0, cnt = 0;
+      for (var q = 0; q < tD.length; q += 4) {
+        var dv = ((tD[q] - tB[q]) + (tD[q+1] - tB[q+1]) + (tD[q+2] - tB[q+2])) / 3;
+        acc += dv; acc2 += dv*dv; cnt++;
+      }
+      var mu = cnt ? acc/cnt : 0;
+      var sd = cnt ? Math.sqrt(Math.max(0, acc2/cnt - mu*mu)) : 0;
+      grainAmp = Math.min(14, sd * 1.15);
     }
     var tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
     var tg = tmp.getContext('2d');
@@ -3277,9 +3286,12 @@ else init();
       var a = d2 >= 1 ? 0 : (d2 < 0.4 ? 1 : Math.pow(1 - (d2 - 0.4)/0.6, 1.4));
       a *= strength;
       if (sep) {
-        out.data[k2]   = Math.max(0, Math.min(255, sB[k2]   + dr + (tD[k2]   - tB[k2])));
-        out.data[k2+1] = Math.max(0, Math.min(255, sB[k2+1] + dg + (tD[k2+1] - tB[k2+1])));
-        out.data[k2+2] = Math.max(0, Math.min(255, sB[k2+2] + db + (tD[k2+2] - tB[k2+2])));
+        /* ملمس مُصنَّع بنفس قوة ملمس الجلد اللي حواليه — مش باتش منقول، فمفيش حدود ولا نمط مكرر */
+        var hsh = Math.sin((x0 + x2) * 12.9898 + (y0 + y2) * 78.233) * 43758.5453;
+        var nz = ((hsh - Math.floor(hsh)) - 0.5) * 2 * grainAmp;
+        out.data[k2]   = Math.max(0, Math.min(255, sB[k2]   + dr + nz));
+        out.data[k2+1] = Math.max(0, Math.min(255, sB[k2+1] + dg + nz));
+        out.data[k2+2] = Math.max(0, Math.min(255, sB[k2+2] + db + nz));
       } else {
         out.data[k2]   = Math.max(0, Math.min(255, sD[k2]   + dr));
         out.data[k2+1] = Math.max(0, Math.min(255, sD[k2+1] + dg));
